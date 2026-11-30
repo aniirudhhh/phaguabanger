@@ -1,12 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Disc3,
   ListMusic,
   Loader2,
+  Maximize2,
   Music2,
   Pause,
   Play,
@@ -84,6 +93,7 @@ interface RadioPlayerProps {
   forceLive: boolean;
   initialServerNowMs: number;
   initialSongSlug?: string;
+  onRegisterPlaySongHandler?: (handler: (slug: string) => void) => void;
 }
 
 export function RadioPlayer({
@@ -93,7 +103,10 @@ export function RadioPlayer({
   forceLive,
   initialServerNowMs,
   initialSongSlug,
+  onRegisterPlaySongHandler,
 }: RadioPlayerProps) {
+  const pathname = usePathname();
+  const isHome = pathname === "/";
   const [clockPair, setClockPair] = useState<{
     current: number;
     prev: number;
@@ -297,23 +310,36 @@ export function RadioPlayer({
   const isPausedRef = useRef<boolean>(isPaused);
   const hasPickedRandomStartRef = useRef<boolean>(false);
 
+  const lastHandledSongSlugRef = useRef<string | undefined>(undefined);
+
   // Pick a requested song (?song=slug) or a random starting track on initial client mount
   // (outside forced live mode) so every visit does not begin on the same song.
   useEffect(() => {
-    if (hasPickedRandomStartRef.current) {
+    if (playableTracks.length === 0) return;
+
+    const hasNewRequestedSlug =
+      Boolean(initialSongSlug) &&
+      initialSongSlug !== lastHandledSongSlugRef.current;
+
+    if (hasPickedRandomStartRef.current && !hasNewRequestedSlug) {
       return;
     }
-    if (playableTracks.length === 0) return;
 
     const requestedIdx = initialSongSlug
       ? playableTracks.findIndex((t) => t.slug === initialSongSlug)
       : -1;
 
-    if (requestedIdx === -1 && (forceLive || schedule.mode === "live" || playableTracks.length <= 1)) {
+    if (
+      requestedIdx === -1 &&
+      (forceLive || schedule.mode === "live" || playableTracks.length <= 1)
+    ) {
       return;
     }
 
     hasPickedRandomStartRef.current = true;
+    if (requestedIdx !== -1 && initialSongSlug) {
+      lastHandledSongSlugRef.current = initialSongSlug;
+    }
 
     const timerId = window.setTimeout(() => {
       const liveBase = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
@@ -734,6 +760,41 @@ export function RadioPlayer({
     }
   };
 
+  const playSongBySlug = useCallback(
+    (slug: string) => {
+      const targetIdx = playableTracks.findIndex((t) => t.slug === slug);
+      if (targetIdx === -1) return;
+      markManualSeek();
+      const baseSync = resolveSyncState(playableTracks, activeWindow, nowMs);
+      let shiftSec = -baseSync.offsetSec;
+      let cursor = baseSync.songIndex;
+      while (cursor !== targetIdx) {
+        shiftSec += playableTracks[cursor].durationSec;
+        cursor = (cursor + 1) % playableTracks.length;
+      }
+      setStationShiftSec(shiftSec);
+      setHasManualSeek(true);
+      setQueueOpen(false);
+      setIsPaused(false);
+      if (!hasTunedIn) {
+        setBurstCount((c) => c + 1);
+        setHasTunedIn(true);
+      } else if (
+        playerReady &&
+        playerRef.current &&
+        loadedVideoIdRef.current === playableTracks[targetIdx].youtubeId
+      ) {
+        playerRef.current.seekTo(0, true);
+        playerRef.current.playVideo();
+      }
+    },
+    [playableTracks, activeWindow, nowMs, hasTunedIn, playerReady, markManualSeek]
+  );
+
+  useEffect(() => {
+    onRegisterPlaySongHandler?.(playSongBySlug);
+  }, [onRegisterPlaySongHandler, playSongBySlug]);
+
   const upcomingTracks = useMemo(() => {
     if (!sync || playableTracks.length <= 1) return [];
     const count = Math.min(5, playableTracks.length - 1);
@@ -864,6 +925,7 @@ export function RadioPlayer({
     : "";
 
   const showControls =
+    !isHome ||
     !hasTunedIn ||
     isPaused ||
     isCardHovered ||
@@ -872,92 +934,112 @@ export function RadioPlayer({
     queueOpen;
 
   return (
-    <section className="relative flex h-[100svh] min-h-[540px] w-full flex-col justify-between overflow-hidden bg-[#140C08]">
-      <Image
-        src="/images/aangan-holi.png"
-        alt="A sunlit North Indian courtyard on Holi: a woman pours pink colour from a balcony with handprints, children play with a brass pichkari and throw magenta and yellow gulaal, women sit on porch steps beside a wooden radio and laddoos, and men play dholak and harmonium on a charpai with steel thandai glasses."
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover object-[46%_55%] md:object-[50%_55%]"
-      />
+    <section
+      aria-hidden={!isHome && !hasTunedIn ? true : undefined}
+      className={
+        isHome
+          ? "relative flex h-[100svh] min-h-[540px] w-full flex-col justify-between overflow-hidden bg-[#140C08]"
+          : hasTunedIn
+            ? "fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[360px] sm:bottom-5 sm:right-5"
+            : "pointer-events-none fixed bottom-0 right-0 -z-10 h-0 w-0 overflow-hidden opacity-0"
+      }
+    >
+      {isHome ? (
+        <Fragment key="hero-stage">
+          <Image
+            src="/images/aangan-holi.png"
+            alt="A sunlit North Indian courtyard on Holi: a woman pours pink colour from a balcony with handprints, children play with a brass pichkari and throw magenta and yellow gulaal, women sit on porch steps beside a wooden radio and laddoos, and men play dholak and harmonium on a charpai with steel thandai glasses."
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-[46%_55%] md:object-[50%_55%]"
+          />
 
-      {/* Light, even overlay so the illustration stays bright and colourful */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 bg-[rgba(20,12,8,0.25)]"
-      />
+          {/* Light, even overlay so the illustration stays bright and colourful */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 bg-[rgba(20,12,8,0.25)]"
+          />
 
-      {/* Soft radial darkening behind the upper centered title block */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-[9%] z-10 mx-auto h-[36%] max-w-2xl bg-[radial-gradient(ellipse_at_center,rgba(20,12,8,0.62)_0%,rgba(20,12,8,0.26)_54%,transparent_78%)] sm:top-[11%]"
-      />
+          {/* Soft radial darkening behind the upper centered title block */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-[9%] z-10 mx-auto h-[36%] max-w-2xl bg-[radial-gradient(ellipse_at_center,rgba(20,12,8,0.62)_0%,rgba(20,12,8,0.26)_54%,transparent_78%)] sm:top-[11%]"
+          />
 
-      {/* Gentle bottom gradient behind the player card */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[44%] bg-gradient-to-t from-[rgba(20,12,8,0.72)] via-[rgba(20,12,8,0.32)] to-transparent"
-      />
+          {/* Gentle bottom gradient behind the player card */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[44%] bg-gradient-to-t from-[rgba(20,12,8,0.72)] via-[rgba(20,12,8,0.32)] to-transparent"
+          />
 
-      {/* Centered title block over sky & courtyard wall */}
-      <div className="relative z-20 mx-auto flex w-full max-w-3xl flex-col items-center px-4 pt-14 text-center sm:pt-[calc(10svh+20px)]">
-        <p className="font-devanagari text-3xl leading-none text-paper sm:text-5xl md:text-6xl lg:text-7xl">
-          {STATION_CONFIG.hindiName}
-        </p>
-        <h1 className="mt-1 font-display text-xl leading-tight text-paper/95 sm:mt-2 sm:text-3xl lg:text-4xl">
-          {STATION_CONFIG.name}
-        </h1>
-        <p className="mt-1 max-w-lg text-[11px] text-paper/90 sm:mt-2 sm:text-sm lg:text-base">
-          {STATION_CONFIG.tagline}
-        </p>
-      </div>
-
-      {/* Centered countdown in the middle of the screen */}
-      {schedule.mode === "countdown" && schedule.countdown ? (
-        <div
-          aria-label="Countdown to Holi broadcast"
-          className="relative z-20 mx-auto flex flex-col items-center gap-2 px-4 text-center sm:gap-2.5"
-        >
-          <div className="flex items-center justify-center gap-2 sm:gap-3">
-            <FlipUnit
-              label="Days"
-              value={schedule.countdown.days}
-              prevValue={prevCountdown?.days ?? schedule.countdown.days}
-              labelTone="light"
-              compact
-            />
-            <FlipUnit
-              label="Hours"
-              value={schedule.countdown.hours}
-              prevValue={prevCountdown?.hours ?? schedule.countdown.hours}
-              labelTone="light"
-              compact
-            />
-            <FlipUnit
-              label="Min"
-              value={schedule.countdown.minutes}
-              prevValue={prevCountdown?.minutes ?? schedule.countdown.minutes}
-              labelTone="light"
-              compact
-            />
-            <FlipUnit
-              label="Sec"
-              value={schedule.countdown.seconds}
-              prevValue={prevCountdown?.seconds ?? schedule.countdown.seconds}
-              labelTone="light"
-              compact
-            />
+          {/* Centered title block over sky & courtyard wall */}
+          <div className="relative z-20 mx-auto flex w-full max-w-3xl flex-col items-center px-4 pt-14 text-center sm:pt-[calc(10svh+20px)]">
+            <p className="font-devanagari text-3xl leading-none text-paper sm:text-5xl md:text-6xl lg:text-7xl">
+              {STATION_CONFIG.hindiName}
+            </p>
+            <h1 className="mt-1 font-display text-xl leading-tight text-paper/95 sm:mt-2 sm:text-3xl lg:text-4xl">
+              {STATION_CONFIG.name}
+            </h1>
+            <p className="mt-1 max-w-lg text-[11px] text-paper/90 sm:mt-2 sm:text-sm lg:text-base">
+              {STATION_CONFIG.tagline}
+            </p>
           </div>
 
-          <p className="font-devanagari max-w-md px-2 text-xs text-paper drop-shadow-[0_2px_10px_rgba(20,12,8,0.9)] sm:text-sm">
-            पुरान कुरता निकाल लS बाबू — {countdownDateLabel} के होलिका जरते पूरा टोला के स्पीकर फाटी
-          </p>
-        </div>
+          {/* Centered countdown in the middle of the screen */}
+          {schedule.mode === "countdown" && schedule.countdown ? (
+            <div
+              aria-label="Countdown to Holi broadcast"
+              className="relative z-20 mx-auto flex flex-col items-center gap-2 px-4 text-center sm:gap-2.5"
+            >
+              <div className="flex items-center justify-center gap-2 sm:gap-3">
+                <FlipUnit
+                  label="Days"
+                  value={schedule.countdown.days}
+                  prevValue={prevCountdown?.days ?? schedule.countdown.days}
+                  labelTone="light"
+                  compact
+                />
+                <FlipUnit
+                  label="Hours"
+                  value={schedule.countdown.hours}
+                  prevValue={prevCountdown?.hours ?? schedule.countdown.hours}
+                  labelTone="light"
+                  compact
+                />
+                <FlipUnit
+                  label="Min"
+                  value={schedule.countdown.minutes}
+                  prevValue={prevCountdown?.minutes ?? schedule.countdown.minutes}
+                  labelTone="light"
+                  compact
+                />
+                <FlipUnit
+                  label="Sec"
+                  value={schedule.countdown.seconds}
+                  prevValue={prevCountdown?.seconds ?? schedule.countdown.seconds}
+                  labelTone="light"
+                  compact
+                />
+              </div>
+
+              <p className="font-devanagari max-w-md px-2 text-xs text-paper drop-shadow-[0_2px_10px_rgba(20,12,8,0.9)] sm:text-sm">
+                पुरान कुरता निकाल लS बाबू — {countdownDateLabel} के होलिका जरते पूरा टोला के स्पीकर फाटी
+              </p>
+            </div>
+          ) : null}
+        </Fragment>
       ) : null}
 
-      {/* 16:9 rounded video player card at bottom inside 100svh */}
-      <div className="relative z-20 mx-auto flex w-full flex-col items-center px-3 pb-3 sm:px-4 sm:pb-[4.5svh]">
+      {/* 16:9 rounded video player card at bottom inside 100svh (or floating mini-player on other routes) */}
+      <div
+        key="player-shell"
+        className={
+          isHome
+            ? "relative z-20 mx-auto flex w-full flex-col items-center px-3 pb-3 sm:px-4 sm:pb-[4.5svh]"
+            : "w-full"
+        }
+      >
         <div
           aria-label="Radio player"
           onMouseEnter={() => setIsCardHovered(true)}
@@ -977,6 +1059,7 @@ export function RadioPlayer({
           }}
           onClick={(e) => {
             if (
+              isHome &&
               hasTunedIn &&
               window.matchMedia("(hover: none)").matches &&
               !(e.target as HTMLElement).closest("a, button, input")
@@ -984,7 +1067,11 @@ export function RadioPlayer({
               setTouchControlsOpen((prev) => !prev);
             }
           }}
-          className="relative flex min-h-[196px] w-full max-w-[460px] flex-col justify-between overflow-hidden rounded-[24px] border border-[rgba(250,243,232,0.22)] bg-[#180E0A] p-3.5 text-paper sm:aspect-video sm:min-h-0 sm:rounded-[28px] sm:p-5"
+          className={
+            isHome
+              ? "relative flex min-h-[196px] w-full max-w-[460px] flex-col justify-between overflow-hidden rounded-[24px] border border-[rgba(250,243,232,0.22)] bg-[#180E0A] p-3.5 text-paper sm:aspect-video sm:min-h-0 sm:rounded-[28px] sm:p-5"
+              : "relative flex min-h-[176px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-[rgba(250,243,232,0.24)] bg-[#180E0A] p-3.5 text-paper shadow-2xl"
+          }
         >
           {/* Live 16:9 YouTube video playing directly inside the card background */}
           {hasTunedIn ? (
@@ -1059,11 +1146,27 @@ export function RadioPlayer({
               ) : null}
             </div>
 
-            {/* Minimal vertical bar waveform */}
-            <div
-              className="flex h-5 shrink-0 items-center gap-[2.5px] pt-0.5"
-              aria-hidden="true"
-            >
+            {/* Top-right: open full radio link in mini mode + minimal vertical bar waveform */}
+            <div className="flex shrink-0 items-center gap-2">
+              {!isHome ? (
+                <Link
+                  href="/"
+                  aria-label="Open full radio player"
+                  title="Open full player"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-paper/20 bg-paper/10 text-paper/85 transition-colors hover:bg-paper/20 hover:text-paper"
+                >
+                  <Maximize2
+                    className="h-3 w-3"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </Link>
+              ) : null}
+
+              <div
+                className="flex h-5 shrink-0 items-center gap-[2.5px] pt-0.5"
+                aria-hidden="true"
+              >
               <span
                 className={`w-[2px] rounded-full bg-paper/90 ${
                   hasTunedIn && isPlaying ? "animate-eq-1 h-4" : "h-2 opacity-60"
@@ -1093,6 +1196,7 @@ export function RadioPlayer({
                   hasTunedIn && isPlaying ? "animate-eq-2 h-3" : "h-2 opacity-60"
                 }`}
               />
+            </div>
             </div>
           </div>
 
@@ -1405,7 +1509,7 @@ export function RadioPlayer({
           ) : null}
         </div>
 
-        {listenerCount !== null ? (
+        {isHome && listenerCount !== null ? (
           <div
             aria-label="Live visitors"
             className="mt-2 flex w-full max-w-[460px] justify-end sm:mt-0 sm:w-auto sm:max-w-none"

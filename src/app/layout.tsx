@@ -5,9 +5,12 @@ import {
   Yatra_One,
 } from "next/font/google";
 import localFont from "next/font/local";
-import { STATION_CONFIG } from "../../config/station.ts";
+import { ROTATIONS, STATION_CONFIG } from "../../config/station.ts";
+import { RadioProvider } from "../components/RadioProvider.tsx";
 import { SiteFooter } from "../components/SiteFooter.tsx";
 import { SiteHeader } from "../components/SiteHeader.tsx";
+import { loadCatalog } from "../lib/catalog.ts";
+import { getServerNowMs } from "../lib/ist.ts";
 import "./globals.css";
 
 const yatraOne = Yatra_One({
@@ -82,6 +85,9 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const { songs } = loadCatalog();
+  const initialServerNowMs = getServerNowMs();
+
   return (
     <html
       lang="en-IN"
@@ -89,8 +95,16 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-paper text-ink flex flex-col">
         <SiteHeader />
-        <main className="flex-1">{children}</main>
-        <SiteFooter />
+        <RadioProvider
+          songs={songs}
+          rotations={ROTATIONS}
+          holiWindows={STATION_CONFIG.holiWindows}
+          defaultForceLive={STATION_CONFIG.forceLive}
+          initialServerNowMs={initialServerNowMs}
+        >
+          <main className="flex-1">{children}</main>
+          <SiteFooter />
+        </RadioProvider>
       </body>
     </html>
   );

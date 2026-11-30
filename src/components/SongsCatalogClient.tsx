@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Play, Search, X } from "lucide-react";
 import { formatDuration } from "../lib/format.ts";
+import { useRadio } from "./RadioProvider.tsx";
 import type { CatalogSong } from "../lib/types.ts";
 
 interface SongsCatalogClientProps {
@@ -30,6 +31,7 @@ function matchesSearch(song: CatalogSong, needle: string): boolean {
 }
 
 export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
+  const radio = useRadio();
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedSinger, setSelectedSinger] = useState<string>("");
 
@@ -185,17 +187,32 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-3 pl-9 text-xs sm:gap-4 sm:pl-0">
-                  <Link
-                    href={`/?song=${song.slug}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-gulaal/30 bg-gulaal/10 px-2.5 py-1 font-medium text-gulaal transition-colors hover:bg-gulaal hover:text-paper"
-                  >
-                    <Play
-                      className="h-3 w-3 fill-current"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                    <span>Play on radio</span>
-                  </Link>
+                  {radio ? (
+                    <button
+                      type="button"
+                      onClick={() => radio.playSongBySlug(song.slug)}
+                      className="inline-flex items-center gap-1 rounded-full border border-gulaal/30 bg-gulaal/10 px-2.5 py-1 font-medium text-gulaal transition-colors hover:bg-gulaal hover:text-paper"
+                    >
+                      <Play
+                        className="h-3 w-3 fill-current"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Play</span>
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/?song=${song.slug}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-gulaal/30 bg-gulaal/10 px-2.5 py-1 font-medium text-gulaal transition-colors hover:bg-gulaal hover:text-paper"
+                    >
+                      <Play
+                        className="h-3 w-3 fill-current"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Play on radio</span>
+                    </Link>
+                  )}
                   {song.spotifyUrl ? (
                     <a
                       href={song.spotifyUrl}
