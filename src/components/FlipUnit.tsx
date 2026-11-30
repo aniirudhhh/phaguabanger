@@ -1,0 +1,99 @@
+"use client";
+
+interface FlipUnitProps {
+  label: string;
+  value: number;
+  prevValue: number;
+  labelTone?: "dark" | "light";
+  compact?: boolean;
+}
+
+function formatFlipValue(value: number): string {
+  return String(Math.max(0, value)).padStart(2, "0");
+}
+
+export function FlipUnit({
+  label,
+  value,
+  prevValue,
+  labelTone = "dark",
+  compact = false,
+}: FlipUnitProps) {
+  const nextText = formatFlipValue(value);
+  const prevText = formatFlipValue(prevValue);
+  const changed = nextText !== prevText;
+
+  const boxSize = compact
+    ? "h-9 w-10 sm:h-11 sm:w-12"
+    : "h-12 w-14 sm:h-14 sm:w-16";
+  const textSize = compact
+    ? "text-sm sm:text-lg"
+    : "text-xl sm:text-2xl";
+  const labelColor =
+    labelTone === "light" ? "text-paper/85" : "text-ink-secondary";
+
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div
+        className={`relative select-none rounded-lg border border-paper/20 bg-[#180E0A] text-paper ${boxSize}`}
+        style={{ perspective: "420px", transformStyle: "preserve-3d" }}
+      >
+        {/* Static top half: shows incoming digit underneath */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-1/2 overflow-hidden rounded-t-[7px] bg-[#261813]">
+          <div
+            className={`absolute inset-x-0 top-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
+          >
+            {nextText}
+          </div>
+        </div>
+
+        {/* Static bottom half: holds previous digit while top flap folds */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-1/2 overflow-hidden rounded-b-[7px] bg-[#180E0A]">
+          <div
+            className={`absolute inset-x-0 bottom-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
+          >
+            {changed ? prevText : nextText}
+          </div>
+        </div>
+
+        {changed ? (
+          <>
+            {/* Animated top flap showing previous digit folding down */}
+            <div
+              key={`top-${nextText}`}
+              aria-hidden="true"
+              className="animate-flip-top pointer-events-none absolute inset-x-0 top-0 z-[3] h-1/2 overflow-hidden rounded-t-[7px] border-b border-black/40 bg-[#2A1B15]"
+            >
+              <div
+                className={`absolute inset-x-0 top-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
+              >
+                {prevText}
+              </div>
+            </div>
+
+            {/* Animated bottom flap showing incoming digit unfolding into place */}
+            <div
+              key={`bot-${nextText}`}
+              aria-hidden="true"
+              className="animate-flip-bottom pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-1/2 overflow-hidden rounded-b-[7px] border-t border-paper/10 bg-[#180E0A]"
+            >
+              <div
+                className={`absolute inset-x-0 bottom-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
+              >
+                {nextText}
+              </div>
+            </div>
+          </>
+        ) : null}
+
+        {/* Center split-flap hinge line */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-px -translate-y-px bg-[rgba(250,243,232,0.22)]"
+        />
+      </div>
+
+      <span className={`text-[10px] font-medium ${labelColor}`}>{label}</span>
+    </div>
+  );
+}

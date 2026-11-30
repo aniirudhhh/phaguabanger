@@ -1,0 +1,97 @@
+import type { Metadata } from "next";
+import {
+  JetBrains_Mono,
+  Noto_Sans_Devanagari,
+  Yatra_One,
+} from "next/font/google";
+import localFont from "next/font/local";
+import { STATION_CONFIG } from "../../config/station.ts";
+import { SiteFooter } from "../components/SiteFooter.tsx";
+import { SiteHeader } from "../components/SiteHeader.tsx";
+import "./globals.css";
+
+const yatraOne = Yatra_One({
+  weight: "400",
+  subsets: ["devanagari", "latin"],
+  variable: "--font-yatra",
+  display: "swap",
+});
+
+const googleSansFlex = localFont({
+  src: "./fonts/gflex_variable.ttf",
+  variable: "--font-gflex",
+  display: "swap",
+  weight: "100 900",
+});
+
+const notoDevanagari = Noto_Sans_Devanagari({
+  weight: ["400", "500", "600"],
+  subsets: ["devanagari"],
+  variable: "--font-devanagari",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  weight: ["400", "500"],
+  subsets: ["latin"],
+  variable: "--font-jetbrains",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  metadataBase: new URL(STATION_CONFIG.siteUrl),
+  title: {
+    default: `${STATION_CONFIG.name} — Live Holi Songs Radio`,
+    template: `%s — ${STATION_CONFIG.name}`,
+  },
+  description:
+    "A live synchronized Holi radio station on Indian Standard Time. Four rotations from Holika Dahan night through Shaam-e-Gulaal, plus Bhojpuri Phagua on request.",
+  keywords: [
+    "phaguaBanger",
+    "holi songs",
+    "holi radio",
+    "holi special songs",
+    "holi live radio",
+    "holika dahan songs",
+    "bhojpuri phagua songs",
+    "होली के गाने",
+    "फगुआ बैंगर",
+    "फागुआ गीत",
+  ],
+  openGraph: {
+    title: `${STATION_CONFIG.name} — Live Holi Songs Radio`,
+    description:
+      "Everyone who opens it hears the same Holi song at the same second, tuned to Indian Standard Time.",
+    siteName: STATION_CONFIG.name,
+    locale: "en_IN",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${STATION_CONFIG.name} — Live Holi Songs Radio`,
+    description:
+      "Everyone who opens it hears the same Holi song at the same second, tuned to Indian Standard Time.",
+  },
+  alternates: {
+    canonical: "/",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="en-IN"
+      className={`${yatraOne.variable} ${googleSansFlex.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="min-h-screen bg-paper text-ink flex flex-col">
+        <SiteHeader />
+        <main className="flex-1">{children}</main>
+        <SiteFooter />
+      </body>
+    </html>
+  );
+}

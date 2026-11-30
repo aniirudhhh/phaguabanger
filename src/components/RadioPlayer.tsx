@@ -1,0 +1,1201 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  Disc3,
+  Music2,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Users,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import {
+  STATION_CONFIG,
+  type HoliWindowConfig,
+  type RotationConfig,
+} from "../../config/station.ts";
+import { formatDuration } from "../lib/format.ts";
+import { getIstParts } from "../lib/ist.ts";
+import {
+  DRIFT_RESYNC_THRESHOLD_SEC,
+  getDayAnchoredWindow,
+  getStationScheduleState,
+  resolveSyncState,
+  shouldResyncDrift,
+} from "../lib/sync.ts";
+import { FlipUnit } from "./FlipUnit.tsx";
+import type { CatalogSong, SyncResolution } from "../lib/types.ts";
+
+interface YTPlayerInstance {
+  loadVideoById: (options: { videoId: string; startSeconds?: number }) => void;
+  seekTo: (seconds: number, allowSeekAhead: boolean) => void;
+  getCurrentTime: () => number;
+  setVolume: (volume: number) => void;
+  mute: () => void;
+  unMute: () => void;
+  isMuted: () => boolean;
+  playVideo: () => void;
+  pauseVideo: () => void;
+  stopVideo: () => void;
+  destroy: () => void;
+}
+
+interface YTGlobal {
+  Player: new (
+    element: HTMLElement | string,
+    options: {
+      videoId?: string;
+      host?: string;
+      playerVars?: Record<string, string | number>;
+      events?: {
+        onReady?: () => void;
+        onStateChange?: (event: { data: number }) => void;
+        onError?: (event: { data: number }) => void;
+      };
+    }
+  ) => YTPlayerInstance;
+  PlayerState: {
+    ENDED: number;
+    PLAYING: number;
+    PAUSED: number;
+    BUFFERING: number;
+  };
+}
+
+declare global {
+  interface Window {
+    YT?: YTGlobal;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+interface RadioPlayerProps {
+  songs: CatalogSong[];
+  rotations: RotationConfig[];
+  holiWindows: HoliWindowConfig[];
+  forceLive: boolean;
+  initialServerNowMs: number;
+}
+
+export function RadioPlayer({
+  songs,
+  rotations,
+  holiWindows,
+  forceLive,
+  initialServerNowMs,
+}: RadioPlayerProps) {
+  const [clockPair, setClockPair] = useState<{
+    current: number;
+    prev: number;
+  }>({
+    current: initialServerNowMs,
+    prev: initialServerNowMs,
+  });
+  const nowMs = clockPair.current;
+  const [serverOffsetSynced, setServerOffsetSynced] = useState<boolean>(false);
+  const serverOffsetMsRef = useRef<number>(0);
+
+  const [hasTunedIn, setHasTunedIn] = useState<boolean>(false);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [burstCount, setBurstCount] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [volume, setVolume] = useState<number>(85);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [playerReady, setPlayerReady] = useState<boolean>(false);
+  const [isCardHovered, setIsCardHovered] = useState<boolean>(false);
+  const [isCardFocused, setIsCardFocused] = useState<boolean>(false);
+  const [touchControlsOpen, setTouchControlsOpen] = useState<boolean>(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [erroredIds, setErroredIds] = useState<string[]>([]);
+  const [stationShiftSec, setStationShiftSec] = useState<number>(0);
+  const [hasManualSeek, setHasManualSeek] = useState<boolean>(false);
+  const [frozenNowMs, setFrozenNowMs] = useState<number>(initialServerNowMs);
+  const [listenerCount, setListenerCount] = useState<number | null>(null);
+
+  const playerHostRef = useRef<HTMLDivElement | null>(null);
+  const playerRef = useRef<YTPlayerInstance | null>(null);
+  const loadedVideoIdRef = useRef<string | null>(null);
+  const lastManualSeekAtRef = useRef<number>(0);
+  const listenerSessionIdRef = useRef<string | null>(null);
+
+  const syncServerTimeOffset = useCallback(async () => {
+    try {
+      const t0 = Date.now();
+      const response = await fetch("/api/time", { cache: "no-store" });
+      const t1 = Date.now();
+      if (!response.ok) return;
+      const data = (await response.json()) as { nowMs?: number };
+      if (typeof data.nowMs === "number" && Number.isFinite(data.nowMs)) {
+        const midpoint = (t0 + t1) / 2;
+        serverOffsetMsRef.current = data.nowMs - midpoint;
+        setServerOffsetSynced(true);
+        const syncedNow = Date.now() + serverOffsetMsRef.current;
+        setClockPair((prev) => ({ prev: prev.current, current: syncedNow }));
+      }
+    } catch {
+      // Keep local estimate if offline
+    }
+  }, []);
+
+  useEffect(() => {
+    const initialTimeoutId = window.setTimeout(() => {
+      void syncServerTimeOffset();
+    }, 0);
+
+    const tickId = window.setInterval(() => {
+      const nextNow = Date.now() + serverOffsetMsRef.current;
+      setClockPair((prev) => ({ prev: prev.current, current: nextNow }));
+    }, 1000);
+
+    const timeRefreshId = window.setInterval(() => {
+      void syncServerTimeOffset();
+    }, 5 * 60 * 1000);
+
+    return () => {
+      window.clearTimeout(initialTimeoutId);
+      window.clearInterval(tickId);
+      window.clearInterval(timeRefreshId);
+    };
+  }, [syncServerTimeOffset]);
+
+  // Honest live listener heartbeat (counts active playing sessions; hidden if unsupported in prod)
+  useEffect(() => {
+    if (!listenerSessionIdRef.current) {
+      listenerSessionIdRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `sess-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+    }
+
+    const sessionId = listenerSessionIdRef.current;
+    const isActivelyListening = hasTunedIn && !isPaused;
+    let cancelled = false;
+
+    const sendHeartbeatOrRead = async () => {
+      try {
+        const res = await fetch("/api/listeners", {
+          method: isActivelyListening ? "POST" : "GET",
+          headers: isActivelyListening
+            ? { "Content-Type": "application/json" }
+            : undefined,
+          body: isActivelyListening ? JSON.stringify({ sessionId }) : undefined,
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          supported?: boolean;
+          count?: number | null;
+        };
+        if (cancelled) return;
+        if (data.supported && typeof data.count === "number") {
+          setListenerCount(data.count);
+        } else {
+          setListenerCount(null);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    const initId = window.setTimeout(() => {
+      void sendHeartbeatOrRead();
+    }, 0);
+    const pollId = window.setInterval(() => {
+      void sendHeartbeatOrRead();
+    }, 20_000);
+
+    const handleLeaveBeacon = () => {
+      if (!isActivelyListening || !listenerSessionIdRef.current) return;
+      const payload = JSON.stringify({
+        sessionId: listenerSessionIdRef.current,
+        action: "leave",
+      });
+      if (typeof navigator.sendBeacon === "function") {
+        navigator.sendBeacon(
+          "/api/listeners",
+          new Blob([payload], { type: "application/json" })
+        );
+      }
+    };
+
+    window.addEventListener("pagehide", handleLeaveBeacon);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initId);
+      window.clearInterval(pollId);
+      window.removeEventListener("pagehide", handleLeaveBeacon);
+    };
+  }, [hasTunedIn, isPaused]);
+
+  const schedule = useMemo(
+    () =>
+      getStationScheduleState(nowMs, {
+        forceLive,
+        rotations,
+        holiWindows,
+      }),
+    [nowMs, forceLive, rotations, holiWindows]
+  );
+
+  const prevCountdown = useMemo(
+    () =>
+      getStationScheduleState(clockPair.prev, {
+        forceLive,
+        rotations,
+        holiWindows,
+      }).countdown,
+    [clockPair.prev, forceLive, rotations, holiWindows]
+  );
+
+  const istParts = useMemo(() => getIstParts(nowMs), [nowMs]);
+
+  const baseRotation = useMemo(
+    () => rotations[0] ?? schedule.clockWindow.rotation,
+    [rotations, schedule.clockWindow.rotation]
+  );
+
+  const activeWindow = useMemo(
+    () => getDayAnchoredWindow(baseRotation, nowMs),
+    [baseRotation, nowMs]
+  );
+
+  const playableTracks = useMemo(() => {
+    const blocked = new Set(erroredIds);
+    return songs.filter((song) => !blocked.has(song.youtubeId));
+  }, [songs, erroredIds]);
+
+  const activeClockMs = hasTunedIn && !isPaused ? nowMs : frozenNowMs;
+  const shiftedNowMs = activeClockMs + stationShiftSec * 1000;
+
+  const sync: SyncResolution | null = useMemo(() => {
+    if (playableTracks.length === 0) return null;
+    const resolved = resolveSyncState(playableTracks, activeWindow, shiftedNowMs);
+    if (!hasTunedIn && !hasManualSeek) {
+      return {
+        ...resolved,
+        offsetSec: 0,
+      };
+    }
+    return resolved;
+  }, [playableTracks, activeWindow, shiftedNowMs, hasTunedIn, hasManualSeek]);
+
+  const syncRef = useRef<SyncResolution | null>(sync);
+  const activeTracksRef = useRef<CatalogSong[]>(playableTracks);
+  const activeWindowRef = useRef(activeWindow);
+  const isMutedRef = useRef<boolean>(isMuted);
+  const volumeRef = useRef<number>(volume);
+  const stationShiftSecRef = useRef<number>(stationShiftSec);
+  const isPausedRef = useRef<boolean>(isPaused);
+  const hasPickedRandomStartRef = useRef<boolean>(false);
+
+  // Pick a random starting track on initial client mount (outside forced live mode)
+  // so every visit does not begin on the same song.
+  useEffect(() => {
+    if (hasPickedRandomStartRef.current || forceLive || schedule.mode === "live") {
+      return;
+    }
+    if (playableTracks.length <= 1) return;
+    hasPickedRandomStartRef.current = true;
+
+    const timerId = window.setTimeout(() => {
+      const liveBase = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
+      const randomIdx = Math.floor(Math.random() * playableTracks.length);
+      let shiftSec = -liveBase.offsetSec;
+      let cursor = liveBase.songIndex;
+      while (cursor !== randomIdx) {
+        shiftSec += playableTracks[cursor].durationSec;
+        cursor = (cursor + 1) % playableTracks.length;
+      }
+      setStationShiftSec(shiftSec);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [forceLive, schedule.mode, playableTracks, activeWindow, frozenNowMs]);
+
+  useEffect(() => {
+    syncRef.current = sync;
+    activeTracksRef.current = playableTracks;
+    activeWindowRef.current = activeWindow;
+    isMutedRef.current = isMuted;
+    volumeRef.current = volume;
+    stationShiftSecRef.current = stationShiftSec;
+    isPausedRef.current = isPaused;
+  }, [
+    sync,
+    playableTracks,
+    activeWindow,
+    isMuted,
+    volume,
+    stationShiftSec,
+    isPaused,
+  ]);
+
+  const loadSyncIntoPlayer = useCallback((targetSync: SyncResolution) => {
+    const player = playerRef.current;
+    if (!player) return;
+    loadedVideoIdRef.current = targetSync.song.youtubeId;
+    player.loadVideoById({
+      videoId: targetSync.song.youtubeId,
+      startSeconds: targetSync.offsetSec,
+    });
+  }, []);
+
+  const checkDriftAndResync = useCallback(() => {
+    const player = playerRef.current;
+    if (!player || !playerReady || isPausedRef.current) return;
+    if (Date.now() - lastManualSeekAtRef.current < 3000) return;
+
+    const correctedNow =
+      Date.now() +
+      serverOffsetMsRef.current +
+      stationShiftSecRef.current * 1000;
+    const tracks = activeTracksRef.current;
+    if (tracks.length === 0) return;
+
+    const latestSync = resolveSyncState(
+      tracks,
+      activeWindowRef.current,
+      correctedNow
+    );
+
+    if (loadedVideoIdRef.current !== latestSync.song.youtubeId) {
+      loadSyncIntoPlayer(latestSync);
+      return;
+    }
+
+    try {
+      const currentTime = player.getCurrentTime();
+      if (
+        shouldResyncDrift(
+          latestSync.offsetSec,
+          currentTime,
+          DRIFT_RESYNC_THRESHOLD_SEC
+        )
+      ) {
+        player.seekTo(latestSync.offsetSec, true);
+      }
+    } catch {
+      // Ignore transient player state reads during buffering
+    }
+  }, [loadSyncIntoPlayer, playerReady]);
+
+  // Mount YouTube IFrame API after the visitor explicitly taps to tune in
+  useEffect(() => {
+    if (!hasTunedIn) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const initPlayer = () => {
+      if (cancelled || !playerHostRef.current || !window.YT?.Player) return;
+      if (playerRef.current) return;
+
+      const initialSync = syncRef.current;
+      if (!initialSync) return;
+
+      loadedVideoIdRef.current = initialSync.song.youtubeId;
+      playerRef.current = new window.YT.Player(playerHostRef.current, {
+        host: "https://www.youtube-nocookie.com",
+        videoId: initialSync.song.youtubeId,
+        playerVars: {
+          autoplay: 1,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          modestbranding: 1,
+          playsinline: 1,
+          rel: 0,
+          start: initialSync.offsetSec,
+        },
+        events: {
+          onReady: () => {
+            if (cancelled) return;
+            setPlayerReady(true);
+            const liveSync = syncRef.current;
+            if (liveSync && playerRef.current) {
+              loadedVideoIdRef.current = liveSync.song.youtubeId;
+              playerRef.current.loadVideoById({
+                videoId: liveSync.song.youtubeId,
+                startSeconds: liveSync.offsetSec,
+              });
+              playerRef.current.setVolume(volumeRef.current);
+              if (isMutedRef.current) {
+                playerRef.current.mute();
+              } else {
+                playerRef.current.unMute();
+              }
+            }
+          },
+          onStateChange: (event) => {
+            if (cancelled || !window.YT) return;
+            if (event.data === window.YT.PlayerState.PLAYING) {
+              setIsPlaying(true);
+              setStatusNotice(null);
+            } else if (event.data === window.YT.PlayerState.PAUSED) {
+              setIsPlaying(false);
+            } else if (event.data === window.YT.PlayerState.ENDED) {
+              const correctedNow =
+                Date.now() +
+                serverOffsetMsRef.current +
+                stationShiftSecRef.current * 1000;
+              const tracks = activeTracksRef.current;
+              if (tracks.length === 0) return;
+
+              const nextSync = resolveSyncState(
+                tracks,
+                activeWindowRef.current,
+                correctedNow
+              );
+
+              if (nextSync.song.youtubeId === loadedVideoIdRef.current) {
+                const currentIdx = tracks.findIndex(
+                  (t) => t.youtubeId === loadedVideoIdRef.current
+                );
+                const fallbackNext =
+                  tracks[(currentIdx + 1) % tracks.length] ?? tracks[0];
+                loadedVideoIdRef.current = fallbackNext.youtubeId;
+                playerRef.current?.loadVideoById({
+                  videoId: fallbackNext.youtubeId,
+                  startSeconds: 0,
+                });
+              } else {
+                loadSyncIntoPlayer(nextSync);
+              }
+            }
+          },
+          onError: () => {
+            if (cancelled) return;
+            const failedId = loadedVideoIdRef.current;
+            if (!failedId) return;
+            setErroredIds((prev) =>
+              prev.includes(failedId) ? prev : [...prev, failedId]
+            );
+            setStatusNotice("Skipped an unavailable embed");
+          },
+        },
+      });
+    };
+
+    if (window.YT?.Player) {
+      initPlayer();
+    } else {
+      const existingScript = document.querySelector(
+        'script[src="https://www.youtube.com/iframe_api"]'
+      );
+      if (!existingScript) {
+        const script = document.createElement("script");
+        script.src = "https://www.youtube.com/iframe_api";
+        script.async = true;
+        document.head.appendChild(script);
+      }
+      const prevReady = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        if (typeof prevReady === "function") {
+          prevReady();
+        }
+        initPlayer();
+      };
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasTunedIn, loadSyncIntoPlayer]);
+
+  // Switch track cleanly whenever the resolved track changes
+  useEffect(() => {
+    if (!hasTunedIn || !playerReady || !sync) return;
+    if (loadedVideoIdRef.current !== sync.song.youtubeId) {
+      loadSyncIntoPlayer(sync);
+    }
+  }, [hasTunedIn, playerReady, sync, loadSyncIntoPlayer]);
+
+  // Re-sync every ~30s and on visibilitychange when drift > 5s
+  useEffect(() => {
+    if (!hasTunedIn || !playerReady) return;
+
+    const driftIntervalId = window.setInterval(() => {
+      checkDriftAndResync();
+    }, 30_000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncServerTimeOffset().then(() => {
+          checkDriftAndResync();
+        });
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.clearInterval(driftIntervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [hasTunedIn, playerReady, checkDriftAndResync, syncServerTimeOffset]);
+
+  const handlePlay = () => {
+    setBurstCount((c) => c + 1);
+    if (!hasTunedIn) {
+      if (hasManualSeek || stationShiftSec !== 0) {
+        const targetAtClick = frozenNowMs + stationShiftSec * 1000;
+        setStationShiftSec(Math.round((targetAtClick - nowMs) / 1000));
+      } else {
+        setStationShiftSec(0);
+      }
+      setIsPaused(false);
+      setHasTunedIn(true);
+      return;
+    }
+
+    if (isPaused) {
+      const frozenTarget = frozenNowMs + stationShiftSec * 1000;
+      setStationShiftSec(Math.round((frozenTarget - nowMs) / 1000));
+      setIsPaused(false);
+      playerRef.current?.playVideo();
+    }
+  };
+
+  const handlePause = () => {
+    if (!hasTunedIn || isPaused) return;
+    setFrozenNowMs(nowMs);
+    setHasManualSeek(true);
+    setIsPaused(true);
+    playerRef.current?.pauseVideo();
+    if (listenerSessionIdRef.current) {
+      void fetch("/api/listeners", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: listenerSessionIdRef.current,
+          action: "leave",
+        }),
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { supported?: boolean; count?: number | null } | null) => {
+          if (d?.supported && typeof d.count === "number") {
+            setListenerCount(d.count);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleSeekOffset = (targetSec: number) => {
+    if (!sync) return;
+    const clamped = Math.max(0, Math.min(sync.song.durationSec - 1, targetSec));
+    const delta = clamped - sync.offsetSec;
+    lastManualSeekAtRef.current = Date.now();
+    if (!hasTunedIn && !hasManualSeek) {
+      const baseZero = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
+      setStationShiftSec(clamped - baseZero.offsetSec);
+    } else {
+      setStationShiftSec((prev) => prev + delta);
+    }
+    setHasManualSeek(true);
+    if (hasTunedIn && playerReady && playerRef.current) {
+      playerRef.current.seekTo(clamped, true);
+    }
+  };
+
+  const handleSkipNext = () => {
+    if (!sync || playableTracks.length === 0) return;
+    const jumpSec = Math.max(1, sync.song.durationSec - sync.offsetSec);
+    lastManualSeekAtRef.current = Date.now();
+    if ((!hasTunedIn || isPaused) && !hasManualSeek) {
+      const baseLive = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
+      const nextJump = Math.max(1, baseLive.song.durationSec - baseLive.offsetSec);
+      setStationShiftSec(nextJump);
+    } else {
+      setStationShiftSec((prev) => prev + jumpSec);
+    }
+    setHasManualSeek(true);
+    if (hasTunedIn && isPaused) {
+      setIsPaused(false);
+    }
+  };
+
+  const handleSkipPrevious = () => {
+    if (!sync || playableTracks.length === 0) return;
+    lastManualSeekAtRef.current = Date.now();
+    if ((!hasTunedIn || isPaused) && !hasManualSeek) {
+      const baseLive = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
+      const prevIndex =
+        (baseLive.songIndex - 1 + playableTracks.length) % playableTracks.length;
+      const prevTrack = playableTracks[prevIndex];
+      setStationShiftSec(-(prevTrack.durationSec + baseLive.offsetSec));
+      setHasManualSeek(true);
+      if (hasTunedIn && isPaused) {
+        setIsPaused(false);
+      }
+      return;
+    }
+    if (sync.offsetSec > 3) {
+      setStationShiftSec((prev) => prev - sync.offsetSec);
+      setHasManualSeek(true);
+      if (hasTunedIn && playerReady && playerRef.current) {
+        playerRef.current.seekTo(0, true);
+      }
+      if (hasTunedIn && isPaused) {
+        setIsPaused(false);
+      }
+      return;
+    }
+    const prevIndex =
+      (sync.songIndex - 1 + playableTracks.length) % playableTracks.length;
+    const prevTrack = playableTracks[prevIndex];
+    const backSec = prevTrack.durationSec + sync.offsetSec;
+    setStationShiftSec((prev) => prev - backSec);
+    setHasManualSeek(true);
+    if (hasTunedIn && isPaused) {
+      setIsPaused(false);
+    }
+  };
+
+  const handleReturnToLive = () => {
+    if (!sync) return;
+    lastManualSeekAtRef.current = Date.now();
+    setHasManualSeek(false);
+    setStationShiftSec(0);
+    setFrozenNowMs(nowMs);
+    setIsPaused(false);
+    if (hasTunedIn && playerReady && playerRef.current) {
+      const liveSync = resolveSyncState(playableTracks, activeWindow, nowMs);
+      if (loadedVideoIdRef.current === liveSync.song.youtubeId) {
+        playerRef.current.seekTo(liveSync.offsetSec, true);
+        playerRef.current.playVideo();
+      } else {
+        loadSyncIntoPlayer(liveSync);
+      }
+    }
+  };
+
+  const handleVolumeChange = (nextVolume: number) => {
+    setVolume(nextVolume);
+    if (nextVolume > 0 && isMuted) {
+      setIsMuted(false);
+      playerRef.current?.unMute();
+    }
+    playerRef.current?.setVolume(nextVolume);
+  };
+
+  const handleToggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (playerRef.current) {
+      if (nextMuted) {
+        playerRef.current.mute();
+      } else {
+        playerRef.current.unMute();
+      }
+    }
+  };
+
+  const progressPct = sync
+    ? Math.min(100, Math.round((sync.offsetSec / sync.song.durationSec) * 100))
+    : 0;
+
+  const countdownDateLabel = schedule.countdown
+    ? new Intl.DateTimeFormat("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(
+        new Date(
+          Date.UTC(
+            Number(schedule.countdown.holikaDahanDate.split("-")[0]),
+            Number(schedule.countdown.holikaDahanDate.split("-")[1]) - 1,
+            Number(schedule.countdown.holikaDahanDate.split("-")[2])
+          )
+        )
+      )
+    : "";
+
+  const currentTrackMeta = sync
+    ? [
+        sync.song.artist,
+        sync.song.film,
+        sync.song.year ? String(sync.song.year) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  const showControls =
+    !hasTunedIn || isPaused || isCardHovered || isCardFocused || touchControlsOpen;
+
+  return (
+    <section className="relative flex h-[100svh] min-h-[540px] w-full flex-col justify-between overflow-hidden bg-[#140C08]">
+      <Image
+        src="/images/aangan-holi.png"
+        alt="A sunlit North Indian courtyard on Holi: a woman pours pink colour from a balcony with handprints, children play with a brass pichkari and throw magenta and yellow gulaal, women sit on porch steps beside a wooden radio and laddoos, and men play dholak and harmonium on a charpai with steel thandai glasses."
+        fill
+        priority
+        sizes="100vw"
+        className="object-cover object-[46%_55%] md:object-[50%_55%]"
+      />
+
+      {/* Light, even overlay so the illustration stays bright and colourful */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 bg-[rgba(20,12,8,0.25)]"
+      />
+
+      {/* Soft radial darkening behind the upper centered title block */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-[9%] z-10 mx-auto h-[36%] max-w-2xl bg-[radial-gradient(ellipse_at_center,rgba(20,12,8,0.62)_0%,rgba(20,12,8,0.26)_54%,transparent_78%)] sm:top-[11%]"
+      />
+
+      {/* Gentle bottom gradient behind the player card */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[44%] bg-gradient-to-t from-[rgba(20,12,8,0.72)] via-[rgba(20,12,8,0.32)] to-transparent"
+      />
+
+      {/* Centered title block over sky & courtyard wall */}
+      <div className="relative z-20 mx-auto flex w-full max-w-3xl flex-col items-center px-4 pt-14 text-center sm:pt-[calc(10svh+20px)]">
+        <p className="font-devanagari text-3xl leading-none text-paper sm:text-5xl md:text-6xl lg:text-7xl">
+          {STATION_CONFIG.hindiName}
+        </p>
+        <h1 className="mt-1 font-display text-xl leading-tight text-paper/95 sm:mt-2 sm:text-3xl lg:text-4xl">
+          {STATION_CONFIG.name}
+        </h1>
+        <p className="mt-1 max-w-lg text-[11px] text-paper/90 sm:mt-2 sm:text-sm lg:text-base">
+          {STATION_CONFIG.tagline}
+        </p>
+      </div>
+
+      {/* Centered countdown in the middle of the screen */}
+      {schedule.mode === "countdown" && schedule.countdown ? (
+        <div
+          aria-label="Countdown to Holi broadcast"
+          className="relative z-20 mx-auto flex flex-col items-center gap-2 px-4 text-center sm:gap-2.5"
+        >
+          <div className="flex items-center justify-center gap-2 sm:gap-3">
+            <FlipUnit
+              label="Days"
+              value={schedule.countdown.days}
+              prevValue={prevCountdown?.days ?? schedule.countdown.days}
+              labelTone="light"
+              compact
+            />
+            <FlipUnit
+              label="Hours"
+              value={schedule.countdown.hours}
+              prevValue={prevCountdown?.hours ?? schedule.countdown.hours}
+              labelTone="light"
+              compact
+            />
+            <FlipUnit
+              label="Min"
+              value={schedule.countdown.minutes}
+              prevValue={prevCountdown?.minutes ?? schedule.countdown.minutes}
+              labelTone="light"
+              compact
+            />
+            <FlipUnit
+              label="Sec"
+              value={schedule.countdown.seconds}
+              prevValue={prevCountdown?.seconds ?? schedule.countdown.seconds}
+              labelTone="light"
+              compact
+            />
+          </div>
+
+          <p className="font-devanagari max-w-md px-2 text-xs text-paper sm:text-sm">
+            पुरान कुरता निकाल लS बाबू — {countdownDateLabel} के होलिका जरते पूरा टोला के स्पीकर फाटी
+          </p>
+        </div>
+      ) : null}
+
+      {/* 16:9 rounded video player card at bottom inside 100svh */}
+      <div className="relative z-20 mx-auto flex w-full flex-col items-center px-3 pb-3 sm:px-4 sm:pb-[4.5svh]">
+        <div
+          aria-label="Radio player"
+          onMouseEnter={() => setIsCardHovered(true)}
+          onMouseLeave={() => setIsCardHovered(false)}
+          onFocusCapture={(e) => {
+            if (
+              e.target instanceof HTMLElement &&
+              e.target.matches(":focus-visible")
+            ) {
+              setIsCardFocused(true);
+            }
+          }}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setIsCardFocused(false);
+            }
+          }}
+          onClick={(e) => {
+            if (
+              hasTunedIn &&
+              window.matchMedia("(hover: none)").matches &&
+              !(e.target as HTMLElement).closest("a, button, input")
+            ) {
+              setTouchControlsOpen((prev) => !prev);
+            }
+          }}
+          className="relative flex min-h-[196px] w-full max-w-[460px] flex-col justify-between overflow-hidden rounded-[24px] border border-[rgba(250,243,232,0.22)] bg-[#180E0A] p-3.5 text-paper sm:aspect-video sm:min-h-0 sm:rounded-[28px] sm:p-5"
+        >
+          {/* Live 16:9 YouTube video playing directly inside the card background */}
+          {hasTunedIn ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <div ref={playerHostRef} className="h-full w-full" />
+            </div>
+          ) : null}
+
+          {/* 16:9 thumbnail fallback before tune-in and while buffering */}
+          {sync ? (
+            <Image
+              src={`https://i.ytimg.com/vi/${sync.song.youtubeId}/mqdefault.jpg`}
+              alt={sync.song.title}
+              fill
+              sizes="460px"
+              className={`pointer-events-none object-cover transition-opacity duration-500 ${
+                hasTunedIn && isPlaying
+                  ? "opacity-0"
+                  : hasTunedIn
+                    ? "opacity-85"
+                    : "opacity-60"
+              }`}
+            />
+          ) : null}
+
+          {/* Dark scrim fades away when cursor leaves during playback */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 bg-gradient-to-t from-[rgba(18,10,7,0.94)] via-[rgba(18,10,7,0.58)] to-[rgba(18,10,7,0.34)] transition-opacity duration-300 ${
+              showControls ? "opacity-100" : "opacity-0"
+            }`}
+          />
+
+          {/* Top row: live status & IST clock cleanly aligned without multi-line wrap; waveform stays visible */}
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <div
+              className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 transition-opacity duration-300 ${
+                showControls ? "opacity-100" : "pointer-events-none opacity-0"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-paper">
+                <span
+                  className={`inline-block h-1.5 w-1.5 rounded-full ${
+                    !hasManualSeek && stationShiftSec === 0 && schedule.mode === "live"
+                      ? "bg-gulaal motion-safe:animate-pulse"
+                      : "bg-paper/75"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{STATION_CONFIG.name}</span>
+              </span>
+
+              <span className="whitespace-nowrap font-mono text-[11px] text-paper/80 tabular-nums">
+                {istParts.timeLabel}
+              </span>
+
+              {listenerCount !== null ? (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] text-paper/85 tabular-nums">
+                  <Users
+                    className="h-3 w-3 text-paper/75"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>{listenerCount} listening</span>
+                </span>
+              ) : null}
+
+              {hasManualSeek ? (
+                <button
+                  type="button"
+                  onClick={handleReturnToLive}
+                  className="whitespace-nowrap rounded-full border border-paper/25 bg-paper/15 px-2 py-0.5 text-[10px] font-medium text-paper transition-colors hover:bg-paper/25"
+                >
+                  Back to live
+                </button>
+              ) : null}
+
+              {serverOffsetSynced ? (
+                <span className="sr-only">Synced to server time</span>
+              ) : null}
+            </div>
+
+            {/* Minimal vertical bar waveform */}
+            <div
+              className="flex h-5 shrink-0 items-center gap-[2.5px] pt-0.5"
+              aria-hidden="true"
+            >
+              <span
+                className={`w-[2px] rounded-full bg-paper/90 ${
+                  hasTunedIn && isPlaying ? "animate-eq-1 h-4" : "h-2 opacity-60"
+                }`}
+              />
+              <span
+                className={`w-[2px] rounded-full bg-paper/90 ${
+                  hasTunedIn && isPlaying
+                    ? "animate-eq-2 h-5"
+                    : "h-3.5 opacity-70"
+                }`}
+              />
+              <span
+                className={`w-[2px] rounded-full bg-paper/90 ${
+                  hasTunedIn && isPlaying
+                    ? "animate-eq-3 h-4"
+                    : "h-2.5 opacity-60"
+                }`}
+              />
+              <span
+                className={`w-[2px] rounded-full bg-paper/90 ${
+                  hasTunedIn && isPlaying ? "animate-eq-1 h-5" : "h-4 opacity-75"
+                }`}
+              />
+              <span
+                className={`w-[2px] rounded-full bg-paper/90 ${
+                  hasTunedIn && isPlaying ? "animate-eq-2 h-3" : "h-2 opacity-60"
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Bottom controls overlay: hides cleanly when cursor leaves the card */}
+          <div
+            className={`relative z-10 space-y-2 transition-[opacity,transform] duration-300 sm:space-y-2.5 ${
+              showControls
+                ? "translate-y-0 opacity-100"
+                : "pointer-events-none translate-y-2 opacity-0"
+            }`}
+          >
+            {sync ? (
+              <>
+                {/* Track artist/title + outbound streaming icons */}
+                <div
+                  className={`flex items-end justify-between gap-3 transition-opacity ${
+                    hasTunedIn ? "opacity-100" : "opacity-80"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    {currentTrackMeta ? (
+                      <p className="truncate text-xs text-paper/75">
+                        {currentTrackMeta}
+                      </p>
+                    ) : null}
+                    <Link
+                      href={`/songs/${sync.song.slug}`}
+                      className="block truncate text-sm font-semibold leading-snug text-paper hover:underline sm:text-base"
+                    >
+                      {sync.song.title}
+                    </Link>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    {sync.song.spotifyUrl ? (
+                      <a
+                        href={sync.song.spotifyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Listen to ${sync.song.title} on Spotify`}
+                        title="Spotify"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper"
+                      >
+                        <Disc3
+                          className="h-4 w-4"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                      </a>
+                    ) : null}
+
+                    <a
+                      href={sync.song.youtubeMusicUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Listen to ${sync.song.title} on YouTube Music`}
+                      title="YouTube Music"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper"
+                    >
+                      <Music2
+                        className="h-4 w-4"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </div>
+                </div>
+
+                {/* Flat seekable progress bar with timestamps (no circle thumb) */}
+                <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                  <span className="shrink-0 font-mono text-[10px] text-paper/75 tabular-nums">
+                    {formatDuration(sync.offsetSec)}
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, sync.song.durationSec - 1)}
+                    value={Math.min(sync.offsetSec, Math.max(1, sync.song.durationSec - 1))}
+                    onChange={(e) => handleSeekOffset(Number(e.target.value))}
+                    aria-label="Seek track position"
+                    style={{
+                      background: `linear-gradient(to right, #FAF3E8 ${progressPct}%, rgba(250,243,232,0.25) ${progressPct}%)`,
+                    }}
+                    className="slider-flat h-1.5 min-w-0 flex-1 cursor-pointer rounded-full"
+                  />
+                  <span className="shrink-0 font-mono text-[10px] text-paper/75 tabular-nums">
+                    {formatDuration(sync.song.durationSec)}
+                  </span>
+                </div>
+
+                {/* Control row: Previous, Play/Pause pill, Next on left; Mute + flat Volume on right */}
+                <div className="flex min-w-0 items-center justify-between gap-1 sm:gap-2">
+                  <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSkipPrevious}
+                      aria-label="Previous song"
+                      title="Previous song"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper sm:h-8 sm:w-8"
+                    >
+                      <SkipBack
+                        className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    <div className="relative">
+                      {burstCount > 0 ? (
+                        <span
+                          key={burstCount}
+                          aria-hidden="true"
+                          className="animate-gulaal-burst pointer-events-none absolute inset-0 rounded-full border-2 border-paper"
+                        />
+                      ) : null}
+
+                      {!hasTunedIn || isPaused ? (
+                        <button
+                          type="button"
+                          onClick={handlePlay}
+                          aria-label="Play"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gulaal px-4 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-gulaal-hover sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
+                        >
+                          <Play
+                            className="h-3.5 w-3.5 shrink-0 fill-current"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span>Play</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handlePause}
+                          aria-label="Pause"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-paper/20 px-4 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-paper/30 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
+                        >
+                          <Pause
+                            className="h-3.5 w-3.5 shrink-0 fill-current"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                          <span>Pause</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleSkipNext}
+                      aria-label="Next song"
+                      title="Next song"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper sm:h-8 sm:w-8"
+                    >
+                      <SkipForward
+                        className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                    <button
+                      type="button"
+                      onClick={handleToggleMute}
+                      aria-label={isMuted ? "Unmute" : "Mute"}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper sm:h-8 sm:w-8"
+                    >
+                      {isMuted || volume === 0 ? (
+                        <VolumeX
+                          className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Volume2
+                          className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={isMuted ? 0 : volume}
+                      onChange={(e) =>
+                        handleVolumeChange(Number(e.target.value))
+                      }
+                      aria-label="Volume"
+                      style={{
+                        background: `linear-gradient(to right, #FAF3E8 ${isMuted ? 0 : volume}%, rgba(250,243,232,0.25) ${isMuted ? 0 : volume}%)`,
+                      }}
+                      className="slider-flat hidden h-1.5 w-20 cursor-pointer rounded-full sm:block"
+                    />
+                  </div>
+                </div>
+
+                {/* Up next footer */}
+                <div className="flex items-center justify-between gap-2 text-[11px] text-paper/70">
+                  <div className="min-w-0 truncate">
+                    <span className="text-paper/50">Up next: </span>
+                    <Link
+                      href={`/songs/${sync.upNext.slug}`}
+                      className="text-paper/85 hover:text-paper hover:underline"
+                    >
+                      {sync.upNext.title}
+                    </Link>
+                  </div>
+
+                  {statusNotice ? (
+                    <span role="status" className="shrink-0 text-paper/80">
+                      {statusNotice}
+                    </span>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-paper/80">
+                No playable tracks available right now.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

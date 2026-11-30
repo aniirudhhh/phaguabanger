@@ -1,0 +1,82 @@
+[
+  {
+    "youtubeId": "jNQXAC9IVRw",
+    "title": "[FIXTURE] Holika Bonfire Bhajan (Sample 1)",
+    "durationSec": 195,
+    "rotation": "holika-dahan-raat",
+    "slug": "fixture-holika-bonfire-bhajan-1",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "M7lc1UVf-VE",
+    "title": "[FIXTURE] Aangan Dholak Folk (Sample 2)",
+    "durationSec": 210,
+    "rotation": "holika-dahan-raat",
+    "slug": "fixture-aangan-dholak-folk-2",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "aqz-KE-bpKQ",
+    "title": "[FIXTURE] Subah Pichkari Beat (Sample 3)",
+    "durationSec": 240,
+    "rotation": "subah-ka-dhamaal",
+    "slug": "fixture-subah-pichkari-beat-3",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "YE7VzlLtp-4",
+    "title": "[FIXTURE] Balcony Rang Chorus (Sample 4)",
+    "durationSec": 180,
+    "rotation": "subah-ka-dhamaal",
+    "slug": "fixture-balcony-rang-chorus-4",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "ysz5S6PUM-U",
+    "title": "[FIXTURE] Dopahar Thandai Groove (Sample 5)",
+    "durationSec": 260,
+    "rotation": "dopahar-ki-masti",
+    "slug": "fixture-dopahar-thandai-groove-5",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "ScMzIvxBSi4",
+    "title": "[FIXTURE] Mohalla Drum Loop (Sample 6)",
+    "durationSec": 205,
+    "rotation": "dopahar-ki-masti",
+    "slug": "fixture-mohalla-drum-loop-6",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "LXb3EKWsInQ",
+    "title": "[FIXTURE] Shaam Gulaal Acoustic (Sample 7)",
+    "durationSec": 230,
+    "rotation": "shaam-e-gulaal",
+    "slug": "fixture-shaam-gulaal-acoustic-7",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "hFZFjoX2cGg",
+    "title": "[FIXTURE] Porch Radio Evening (Sample 8)",
+    "durationSec": 200,
+    "rotation": "shaam-e-gulaal",
+    "slug": "fixture-porch-radio-evening-8",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "C0DPdy98e4c",
+    "title": "[FIXTURE] Phagua Chaukhat Chorus (Sample 9)",
+    "durationSec": 225,
+    "rotation": "phagua",
+    "slug": "fixture-phagua-chaukhat-chorus-9",
+    "isFixture": true
+  },
+  {
+    "youtubeId": "tgbNymZ7vqY",
+    "title": "[FIXTURE] Purvanchal Fagun Dhol (Sample 10)",
+    "durationSec": 215,
+    "rotation": "phagua",
+    "slug": "fixture-purvanchal-fagun-dhol-10",
+    "isFixture": true
+  }
+]
