@@ -137,7 +137,9 @@ export function RadioPlayer({
   const [queueOpen, setQueueOpen] = useState<boolean>(false);
   const [audioOnlyMode, setAudioOnlyMode] = useState<boolean>(false);
   const [shuffledIds, setShuffledIds] = useState<string[] | null>(null);
+  const [touchActivityTick, setTouchActivityTick] = useState<number>(0);
 
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const loadedVideoIdRef = useRef<string | null>(null);
@@ -954,6 +956,48 @@ export function RadioPlayer({
         .join(" · ")
     : "";
 
+  // Auto-hide touch controls after inactivity and when tapping outside on small/touch screens
+  useEffect(() => {
+    if (
+      !touchControlsOpen ||
+      !isHome ||
+      !hasTunedIn ||
+      isPaused ||
+      audioOnlyMode ||
+      queueOpen
+    ) {
+      return;
+    }
+
+    const hideTimer = window.setTimeout(() => {
+      setTouchControlsOpen(false);
+    }, 3000);
+
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") return;
+      if (cardRef.current && !cardRef.current.contains(e.target as Node | null)) {
+        setTouchControlsOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown, {
+      passive: true,
+    });
+
+    return () => {
+      window.clearTimeout(hideTimer);
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+    };
+  }, [
+    touchControlsOpen,
+    touchActivityTick,
+    isHome,
+    hasTunedIn,
+    isPaused,
+    audioOnlyMode,
+    queueOpen,
+  ]);
+
   const showControls =
     !isHome ||
     !hasTunedIn ||
@@ -1066,11 +1110,32 @@ export function RadioPlayer({
         }
       >
         <div
+          ref={cardRef}
           aria-label="Radio player"
-          onMouseEnter={() => setIsCardHovered(true)}
-          onMouseLeave={() => setIsCardHovered(false)}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") {
+              setIsCardHovered(true);
+            }
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") {
+              setIsCardHovered(false);
+            }
+          }}
+          onPointerDownCapture={(e) => {
+            if (
+              e.pointerType !== "mouse" &&
+              isHome &&
+              hasTunedIn &&
+              (e.target as HTMLElement).closest("a, button, input")
+            ) {
+              setTouchControlsOpen(true);
+              setTouchActivityTick((t) => t + 1);
+            }
+          }}
           onFocusCapture={(e) => {
             if (
+              !window.matchMedia("(hover: none)").matches &&
               e.target instanceof HTMLElement &&
               e.target.matches(":focus-visible")
             ) {
@@ -1086,10 +1151,12 @@ export function RadioPlayer({
             if (
               isHome &&
               hasTunedIn &&
-              window.matchMedia("(hover: none)").matches &&
+              (window.matchMedia("(hover: none)").matches ||
+                window.innerWidth < 640) &&
               !(e.target as HTMLElement).closest("a, button, input")
             ) {
               setTouchControlsOpen((prev) => !prev);
+              setTouchActivityTick((t) => t + 1);
             }
           }}
           className={
