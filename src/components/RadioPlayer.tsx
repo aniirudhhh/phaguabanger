@@ -908,17 +908,6 @@ export function RadioPlayer({
                 {istParts.timeLabel}
               </span>
 
-              {listenerCount !== null ? (
-                <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] text-paper/85 tabular-nums">
-                  <Users
-                    className="h-3 w-3 text-paper/75"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                  <span>{listenerCount} listening</span>
-                </span>
-              ) : null}
-
               {hasManualSeek ? (
                 <button
                   type="button"
@@ -1195,6 +1184,22 @@ export function RadioPlayer({
             )}
           </div>
         </div>
+
+        {listenerCount !== null ? (
+          <div
+            aria-label="Live listeners"
+            className="mt-2 flex w-full max-w-[460px] justify-end sm:mt-0 sm:w-auto sm:max-w-none"
+          >
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-paper/20 bg-[rgba(20,12,8,0.52)] px-3 py-1 font-mono text-[11px] text-paper/90 backdrop-blur-sm tabular-nums sm:absolute sm:bottom-5 sm:right-6 sm:z-20">
+              <Users
+                className="h-3 w-3 text-paper/80"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span>{listenerCount} listening</span>
+            </span>
+          </div>
+        ) : null}
       </div>
     </section>
   );
