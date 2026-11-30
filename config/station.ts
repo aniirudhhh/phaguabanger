@@ -42,6 +42,7 @@ export const STATION_CONFIG = {
   hindiName: "फगुआ बैंगर",
   tagline: "Angana ke speaker, ekdum time pe bajela",
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://holiradio.in",
+  githubUrl: "https://github.com/aniirudhhh",
   takedownEmail: "takedown@holiradio.in",
   /** Set true in config only if you want live-clock mode active outside Holi days. */
   forceLive: false,
