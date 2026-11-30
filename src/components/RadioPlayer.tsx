@@ -1367,7 +1367,21 @@ export function RadioPlayer({
                     </button>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                  <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                    {listenerCount !== null ? (
+                      <span
+                        aria-label="Live visitors"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-paper/20 bg-paper/10 px-2 py-0.5 font-mono text-[10px] text-paper/85 tabular-nums sm:hidden"
+                      >
+                        <Users
+                          className="h-3 w-3 text-paper/75"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span>{listenerCount} online</span>
+                      </span>
+                    ) : null}
+
                     <button
                       type="button"
                       onClick={handleToggleMute}
@@ -1510,10 +1524,7 @@ export function RadioPlayer({
         </div>
 
         {isHome && listenerCount !== null ? (
-          <div
-            aria-label="Live visitors"
-            className="mt-2 flex w-full max-w-[460px] justify-end sm:mt-0 sm:w-auto sm:max-w-none"
-          >
+          <div aria-label="Live visitors" className="hidden sm:block">
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-paper/20 bg-[rgba(20,12,8,0.52)] px-3 py-1 font-mono text-[11px] text-paper/90 backdrop-blur-sm tabular-nums sm:absolute sm:bottom-5 sm:right-6 sm:z-20">
               <Users
                 className="h-3 w-3 text-paper/80"
