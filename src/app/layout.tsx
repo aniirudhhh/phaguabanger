@@ -7,7 +7,6 @@ import {
 import localFont from "next/font/local";
 import { ROTATIONS, STATION_CONFIG } from "../../config/station.ts";
 import { RadioProvider } from "../components/RadioProvider.tsx";
-import { SiteFooter } from "../components/SiteFooter.tsx";
 import { SiteHeader } from "../components/SiteHeader.tsx";
 import { loadCatalog } from "../lib/catalog.ts";
 import { getServerNowMs } from "../lib/ist.ts";
@@ -103,7 +102,6 @@ export default function RootLayout({
           initialServerNowMs={initialServerNowMs}
         >
           <main className="flex-1">{children}</main>
-          <SiteFooter />
         </RadioProvider>
       </body>
     </html>

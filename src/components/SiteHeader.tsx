@@ -23,6 +23,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const isHome = pathname === "/";
   const isSongs = pathname.startsWith("/songs");
+  const isTerms = pathname.startsWith("/terms");
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -101,6 +102,19 @@ export function SiteHeader() {
             }`}
           >
             All songs
+          </Link>
+          <Link
+            href="/terms"
+            aria-current={isTerms ? "page" : undefined}
+            className={`whitespace-nowrap rounded-md px-2 py-1 font-medium transition-colors ${
+              isHome
+                ? "text-paper/85 hover:text-paper"
+                : isTerms
+                  ? "text-ink underline decoration-gulaal decoration-2 underline-offset-4"
+                  : "text-ink-secondary hover:text-ink"
+            }`}
+          >
+            Terms
           </Link>
           <a
             href={STATION_CONFIG.githubUrl}
@@ -194,6 +208,20 @@ export function SiteHeader() {
               }`}
             >
               All songs
+            </Link>
+            <Link
+              href="/terms"
+              onClick={() => setMenuOpen(false)}
+              aria-current={isTerms ? "page" : undefined}
+              className={`flex min-h-[42px] items-center rounded-xl px-3 text-sm font-medium transition-colors ${
+                isHome
+                  ? "text-paper/85 hover:bg-paper/10 hover:text-paper"
+                  : isTerms
+                    ? "bg-surface text-ink"
+                    : "text-ink-secondary hover:bg-surface hover:text-ink"
+              }`}
+            >
+              Terms &amp; Conditions
             </Link>
             <a
               href={STATION_CONFIG.githubUrl}
