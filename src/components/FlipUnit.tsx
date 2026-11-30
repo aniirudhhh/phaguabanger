@@ -35,11 +35,11 @@ export function FlipUnit({
   return (
     <div className="flex flex-col items-center gap-1">
       <div
-        className={`relative select-none rounded-lg border border-paper/20 bg-[#180E0A] text-paper ${boxSize}`}
+        className={`relative select-none rounded-lg border border-paper/30 bg-[rgba(20,12,8,0.28)] text-paper backdrop-blur-md ${boxSize}`}
         style={{ perspective: "420px", transformStyle: "preserve-3d" }}
       >
         {/* Static top half: shows incoming digit underneath */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-1/2 overflow-hidden rounded-t-[7px] bg-[#261813]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-1/2 overflow-hidden rounded-t-[7px] bg-paper/[0.07]">
           <div
             className={`absolute inset-x-0 top-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
           >
@@ -47,10 +47,13 @@ export function FlipUnit({
           </div>
         </div>
 
-        {/* Static bottom half: holds previous digit while top flap folds */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-1/2 overflow-hidden rounded-b-[7px] bg-[#180E0A]">
+        {/* Static bottom half: holds previous digit briefly while top flap folds */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-1/2 overflow-hidden rounded-b-[7px]">
           <div
-            className={`absolute inset-x-0 bottom-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
+            key={changed ? `hold-${nextText}` : "rest"}
+            className={`absolute inset-x-0 bottom-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${
+              changed ? "animate-flip-hold" : ""
+            } ${textSize}`}
           >
             {changed ? prevText : nextText}
           </div>
@@ -62,7 +65,7 @@ export function FlipUnit({
             <div
               key={`top-${nextText}`}
               aria-hidden="true"
-              className="animate-flip-top pointer-events-none absolute inset-x-0 top-0 z-[3] h-1/2 overflow-hidden rounded-t-[7px] border-b border-black/40 bg-[#2A1B15]"
+              className="animate-flip-top pointer-events-none absolute inset-x-0 top-0 z-[3] h-1/2 overflow-hidden rounded-t-[7px] border-b border-paper/15 bg-[rgba(24,14,10,0.45)] backdrop-blur-md"
             >
               <div
                 className={`absolute inset-x-0 top-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
@@ -75,7 +78,7 @@ export function FlipUnit({
             <div
               key={`bot-${nextText}`}
               aria-hidden="true"
-              className="animate-flip-bottom pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-1/2 overflow-hidden rounded-b-[7px] border-t border-paper/10 bg-[#180E0A]"
+              className="animate-flip-bottom pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-1/2 overflow-hidden rounded-b-[7px] border-t border-paper/10 bg-[rgba(20,12,8,0.22)] backdrop-blur-md"
             >
               <div
                 className={`absolute inset-x-0 bottom-0 flex h-[200%] items-center justify-center font-mono font-medium leading-none text-paper tabular-nums ${textSize}`}
@@ -89,7 +92,7 @@ export function FlipUnit({
         {/* Center split-flap hinge line */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-px -translate-y-px bg-[rgba(250,243,232,0.22)]"
+          className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-px -translate-y-px bg-[rgba(250,243,232,0.24)]"
         />
       </div>
 
