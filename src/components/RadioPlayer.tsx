@@ -1370,7 +1370,8 @@ export function RadioPlayer({
                   <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                     {listenerCount !== null ? (
                       <span
-                        aria-label="Live visitors"
+                        aria-label={`${listenerCount} visitors online`}
+                        title={`${listenerCount} online`}
                         className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-paper/20 bg-paper/10 px-2 py-0.5 font-mono text-[10px] text-paper/85 tabular-nums sm:hidden"
                       >
                         <Users
@@ -1378,7 +1379,7 @@ export function RadioPlayer({
                           strokeWidth={1.5}
                           aria-hidden="true"
                         />
-                        <span>{listenerCount} online</span>
+                        <span>{listenerCount}</span>
                       </span>
                     ) : null}
 
@@ -1524,14 +1525,18 @@ export function RadioPlayer({
         </div>
 
         {isHome && listenerCount !== null ? (
-          <div aria-label="Live visitors" className="hidden sm:block">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-paper/20 bg-[rgba(20,12,8,0.52)] px-3 py-1 font-mono text-[11px] text-paper/90 backdrop-blur-sm tabular-nums sm:absolute sm:bottom-5 sm:right-6 sm:z-20">
+          <div className="hidden sm:block">
+            <span
+              aria-label={`${listenerCount} visitors online`}
+              title={`${listenerCount} online`}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-paper/20 bg-[rgba(20,12,8,0.52)] px-2.5 py-1 font-mono text-[11px] text-paper/90 backdrop-blur-sm tabular-nums sm:absolute sm:bottom-5 sm:right-6 sm:z-20"
+            >
               <Users
                 className="h-3 w-3 text-paper/80"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span>{listenerCount} online</span>
+              <span>{listenerCount}</span>
             </span>
           </div>
         ) : null}
