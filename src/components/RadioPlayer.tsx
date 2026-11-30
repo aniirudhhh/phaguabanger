@@ -163,7 +163,7 @@ export function RadioPlayer({
     };
   }, [syncServerTimeOffset]);
 
-  // Honest live listener heartbeat (counts active playing sessions; hidden if unsupported in prod)
+  // Live visitor heartbeat (counts all open tabs staying on the page; hidden if unsupported in prod)
   useEffect(() => {
     if (!listenerSessionIdRef.current) {
       listenerSessionIdRef.current =
@@ -173,17 +173,14 @@ export function RadioPlayer({
     }
 
     const sessionId = listenerSessionIdRef.current;
-    const isActivelyListening = hasTunedIn && !isPaused;
     let cancelled = false;
 
-    const sendHeartbeatOrRead = async () => {
+    const sendHeartbeat = async () => {
       try {
         const res = await fetch("/api/listeners", {
-          method: isActivelyListening ? "POST" : "GET",
-          headers: isActivelyListening
-            ? { "Content-Type": "application/json" }
-            : undefined,
-          body: isActivelyListening ? JSON.stringify({ sessionId }) : undefined,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId }),
           cache: "no-store",
         });
         if (!res.ok || cancelled) return;
@@ -203,14 +200,14 @@ export function RadioPlayer({
     };
 
     const initId = window.setTimeout(() => {
-      void sendHeartbeatOrRead();
+      void sendHeartbeat();
     }, 0);
     const pollId = window.setInterval(() => {
-      void sendHeartbeatOrRead();
+      void sendHeartbeat();
     }, 20_000);
 
     const handleLeaveBeacon = () => {
-      if (!isActivelyListening || !listenerSessionIdRef.current) return;
+      if (!listenerSessionIdRef.current) return;
       const payload = JSON.stringify({
         sessionId: listenerSessionIdRef.current,
         action: "leave",
@@ -231,7 +228,7 @@ export function RadioPlayer({
       window.clearInterval(pollId);
       window.removeEventListener("pagehide", handleLeaveBeacon);
     };
-  }, [hasTunedIn, isPaused]);
+  }, []);
 
   const schedule = useMemo(
     () =>
@@ -571,24 +568,6 @@ export function RadioPlayer({
     setHasManualSeek(true);
     setIsPaused(true);
     playerRef.current?.pauseVideo();
-    if (listenerSessionIdRef.current) {
-      void fetch("/api/listeners", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: listenerSessionIdRef.current,
-          action: "leave",
-        }),
-        cache: "no-store",
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: { supported?: boolean; count?: number | null } | null) => {
-          if (d?.supported && typeof d.count === "number") {
-            setListenerCount(d.count);
-          }
-        })
-        .catch(() => {});
-    }
   };
 
   const handleSeekOffset = (targetSec: number) => {
@@ -1187,7 +1166,7 @@ export function RadioPlayer({
 
         {listenerCount !== null ? (
           <div
-            aria-label="Live listeners"
+            aria-label="Live visitors"
             className="mt-2 flex w-full max-w-[460px] justify-end sm:mt-0 sm:w-auto sm:max-w-none"
           >
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-paper/20 bg-[rgba(20,12,8,0.52)] px-3 py-1 font-mono text-[11px] text-paper/90 backdrop-blur-sm tabular-nums sm:absolute sm:bottom-5 sm:right-6 sm:z-20">
@@ -1196,7 +1175,7 @@ export function RadioPlayer({
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span>{listenerCount} listening</span>
+              <span>{listenerCount} online</span>
             </span>
           </div>
         ) : null}
