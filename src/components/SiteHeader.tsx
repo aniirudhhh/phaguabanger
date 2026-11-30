@@ -47,9 +47,10 @@ export function SiteHeader() {
         >
           <Link
             href="/"
+            aria-current={isHome ? "page" : undefined}
             className={`whitespace-nowrap rounded-md px-1.5 py-1 font-medium transition-colors sm:px-2 ${
               isHome
-                ? "text-paper/90 hover:text-paper"
+                ? "text-paper underline decoration-paper/65 decoration-2 underline-offset-8"
                 : "text-ink-secondary hover:text-ink"
             }`}
           >
@@ -57,10 +58,13 @@ export function SiteHeader() {
           </Link>
           <Link
             href="/songs"
+            aria-current={pathname.startsWith("/songs") ? "page" : undefined}
             className={`whitespace-nowrap rounded-md px-1.5 py-1 font-medium transition-colors sm:px-2 ${
               isHome
-                ? "text-paper/90 hover:text-paper"
-                : "text-ink-secondary hover:text-ink"
+                ? "text-paper/85 hover:text-paper"
+                : pathname.startsWith("/songs")
+                  ? "text-ink underline decoration-gulaal decoration-2 underline-offset-8"
+                  : "text-ink-secondary hover:text-ink"
             }`}
           >
             All songs

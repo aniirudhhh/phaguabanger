@@ -24,8 +24,8 @@ export function FlipUnit({
   const changed = nextText !== prevText;
 
   const boxSize = compact
-    ? "h-9 w-10 sm:h-11 sm:w-12"
-    : "h-12 w-14 sm:h-14 sm:w-16";
+    ? "min-w-10 px-1.5 h-9 sm:min-w-12 sm:px-2 sm:h-11"
+    : "min-w-14 px-2 h-12 sm:min-w-16 sm:px-2.5 sm:h-14";
   const textSize = compact
     ? "text-sm sm:text-lg"
     : "text-xl sm:text-2xl";
@@ -35,9 +35,15 @@ export function FlipUnit({
   return (
     <div className="flex flex-col items-center gap-1">
       <div
-        className={`relative select-none rounded-lg border border-paper/30 bg-[rgba(20,12,8,0.28)] text-paper backdrop-blur-md ${boxSize}`}
+        className={`relative flex select-none items-center justify-center rounded-lg border border-paper/30 bg-[rgba(20,12,8,0.28)] text-paper backdrop-blur-md ${boxSize}`}
         style={{ perspective: "420px", transformStyle: "preserve-3d" }}
       >
+        <span
+          aria-hidden="true"
+          className={`invisible font-mono font-medium leading-none tabular-nums ${textSize}`}
+        >
+          {nextText}
+        </span>
         {/* Static top half: shows incoming digit underneath */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-1/2 overflow-hidden rounded-t-[7px] bg-paper/[0.07]">
           <div

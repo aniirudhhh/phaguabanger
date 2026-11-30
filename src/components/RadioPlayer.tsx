@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   Disc3,
+  ListMusic,
+  Loader2,
   Music2,
   Pause,
   Play,
@@ -13,6 +15,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import {
   STATION_CONFIG,
@@ -80,6 +83,7 @@ interface RadioPlayerProps {
   holiWindows: HoliWindowConfig[];
   forceLive: boolean;
   initialServerNowMs: number;
+  initialSongSlug?: string;
 }
 
 export function RadioPlayer({
@@ -88,6 +92,7 @@ export function RadioPlayer({
   holiWindows,
   forceLive,
   initialServerNowMs,
+  initialSongSlug,
 }: RadioPlayerProps) {
   const [clockPair, setClockPair] = useState<{
     current: number;
@@ -116,6 +121,7 @@ export function RadioPlayer({
   const [hasManualSeek, setHasManualSeek] = useState<boolean>(false);
   const [frozenNowMs, setFrozenNowMs] = useState<number>(initialServerNowMs);
   const [listenerCount, setListenerCount] = useState<number | null>(null);
+  const [queueOpen, setQueueOpen] = useState<boolean>(false);
 
   const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
@@ -291,31 +297,46 @@ export function RadioPlayer({
   const isPausedRef = useRef<boolean>(isPaused);
   const hasPickedRandomStartRef = useRef<boolean>(false);
 
-  // Pick a random starting track on initial client mount (outside forced live mode)
-  // so every visit does not begin on the same song.
+  // Pick a requested song (?song=slug) or a random starting track on initial client mount
+  // (outside forced live mode) so every visit does not begin on the same song.
   useEffect(() => {
-    if (hasPickedRandomStartRef.current || forceLive || schedule.mode === "live") {
+    if (hasPickedRandomStartRef.current) {
       return;
     }
-    if (playableTracks.length <= 1) return;
+    if (playableTracks.length === 0) return;
+
+    const requestedIdx = initialSongSlug
+      ? playableTracks.findIndex((t) => t.slug === initialSongSlug)
+      : -1;
+
+    if (requestedIdx === -1 && (forceLive || schedule.mode === "live" || playableTracks.length <= 1)) {
+      return;
+    }
+
     hasPickedRandomStartRef.current = true;
 
     const timerId = window.setTimeout(() => {
       const liveBase = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
-      const randomIdx = Math.floor(Math.random() * playableTracks.length);
+      const targetIdx =
+        requestedIdx !== -1
+          ? requestedIdx
+          : Math.floor(Math.random() * playableTracks.length);
       let shiftSec = -liveBase.offsetSec;
       let cursor = liveBase.songIndex;
-      while (cursor !== randomIdx) {
+      while (cursor !== targetIdx) {
         shiftSec += playableTracks[cursor].durationSec;
         cursor = (cursor + 1) % playableTracks.length;
       }
       setStationShiftSec(shiftSec);
+      if (requestedIdx !== -1) {
+        setHasManualSeek(true);
+      }
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [forceLive, schedule.mode, playableTracks, activeWindow, frozenNowMs]);
+  }, [initialSongSlug, forceLive, schedule.mode, playableTracks, activeWindow, frozenNowMs]);
 
   useEffect(() => {
     syncRef.current = sync;
@@ -338,6 +359,7 @@ export function RadioPlayer({
   const loadSyncIntoPlayer = useCallback((targetSync: SyncResolution) => {
     const player = playerRef.current;
     if (!player) return;
+    setIsPlaying(false);
     loadedVideoIdRef.current = targetSync.song.youtubeId;
     player.loadVideoById({
       videoId: targetSync.song.youtubeId,
@@ -570,11 +592,15 @@ export function RadioPlayer({
     playerRef.current?.pauseVideo();
   };
 
+  const markManualSeek = useCallback(() => {
+    lastManualSeekAtRef.current = Date.now();
+  }, []);
+
   const handleSeekOffset = (targetSec: number) => {
     if (!sync) return;
     const clamped = Math.max(0, Math.min(sync.song.durationSec - 1, targetSec));
     const delta = clamped - sync.offsetSec;
-    lastManualSeekAtRef.current = Date.now();
+    markManualSeek();
     if (!hasTunedIn && !hasManualSeek) {
       const baseZero = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
       setStationShiftSec(clamped - baseZero.offsetSec);
@@ -590,7 +616,7 @@ export function RadioPlayer({
   const handleSkipNext = () => {
     if (!sync || playableTracks.length === 0) return;
     const jumpSec = Math.max(1, sync.song.durationSec - sync.offsetSec);
-    lastManualSeekAtRef.current = Date.now();
+    markManualSeek();
     if ((!hasTunedIn || isPaused) && !hasManualSeek) {
       const baseLive = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
       const nextJump = Math.max(1, baseLive.song.durationSec - baseLive.offsetSec);
@@ -606,7 +632,7 @@ export function RadioPlayer({
 
   const handleSkipPrevious = () => {
     if (!sync || playableTracks.length === 0) return;
-    lastManualSeekAtRef.current = Date.now();
+    markManualSeek();
     if ((!hasTunedIn || isPaused) && !hasManualSeek) {
       const baseLive = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
       const prevIndex =
@@ -643,7 +669,7 @@ export function RadioPlayer({
 
   const handleReturnToLive = () => {
     if (!sync) return;
-    lastManualSeekAtRef.current = Date.now();
+    markManualSeek();
     setHasManualSeek(false);
     setStationShiftSec(0);
     setFrozenNowMs(nowMs);
@@ -680,6 +706,132 @@ export function RadioPlayer({
     }
   };
 
+  const handleJumpToQueueStep = (stepOffset: number) => {
+    if (!sync || playableTracks.length === 0 || stepOffset <= 0) return;
+    markManualSeek();
+    const baseSync =
+      (!hasTunedIn || isPaused) && !hasManualSeek
+        ? resolveSyncState(playableTracks, activeWindow, frozenNowMs)
+        : sync;
+
+    let jumpSec = Math.max(1, baseSync.song.durationSec - baseSync.offsetSec);
+    for (let i = 1; i < stepOffset; i += 1) {
+      const idx = (baseSync.songIndex + i) % playableTracks.length;
+      jumpSec += playableTracks[idx].durationSec;
+    }
+
+    if ((!hasTunedIn || isPaused) && !hasManualSeek) {
+      setStationShiftSec(jumpSec);
+    } else {
+      setStationShiftSec((prev) => prev + jumpSec);
+    }
+    setHasManualSeek(true);
+    setQueueOpen(false);
+    setIsPaused(false);
+    if (!hasTunedIn) {
+      setBurstCount((c) => c + 1);
+      setHasTunedIn(true);
+    }
+  };
+
+  const upcomingTracks = useMemo(() => {
+    if (!sync || playableTracks.length <= 1) return [];
+    const count = Math.min(5, playableTracks.length - 1);
+    return Array.from({ length: count }, (_, idx) => {
+      const stepOffset = idx + 1;
+      const track =
+        playableTracks[(sync.songIndex + stepOffset) % playableTracks.length];
+      return { stepOffset, song: track };
+    });
+  }, [sync, playableTracks]);
+
+  const shortcutsRef = useRef<{
+    handlePlay: () => void;
+    handlePause: () => void;
+    handleToggleMute: () => void;
+    handleSkipPrevious: () => void;
+    handleSkipNext: () => void;
+    handleReturnToLive: () => void;
+    hasTunedIn: boolean;
+    isPaused: boolean;
+    hasManualSeek: boolean;
+    queueOpen: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    shortcutsRef.current = {
+      handlePlay,
+      handlePause,
+      handleToggleMute,
+      handleSkipPrevious,
+      handleSkipNext,
+      handleReturnToLive,
+      hasTunedIn,
+      isPaused,
+      hasManualSeek,
+      queueOpen,
+    };
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const s = shortcutsRef.current;
+      if (!s) return;
+      if (e.key === "Escape" && s.queueOpen) {
+        setQueueOpen(false);
+        return;
+      }
+      if (e.code === "Space") {
+        if (target && (target.tagName === "BUTTON" || target.tagName === "A")) {
+          return;
+        }
+        e.preventDefault();
+        if (!s.hasTunedIn || s.isPaused) {
+          s.handlePlay();
+        } else {
+          s.handlePause();
+        }
+        return;
+      }
+      if (e.key === "m" || e.key === "M") {
+        s.handleToggleMute();
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        s.handleSkipPrevious();
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        s.handleSkipNext();
+        return;
+      }
+      if ((e.key === "l" || e.key === "L") && s.hasManualSeek) {
+        s.handleReturnToLive();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  const isTuningIn = hasTunedIn && !isPaused && (!playerReady || !isPlaying);
+
   const progressPct = sync
     ? Math.min(100, Math.round((sync.offsetSec / sync.song.durationSec) * 100))
     : 0;
@@ -712,7 +864,12 @@ export function RadioPlayer({
     : "";
 
   const showControls =
-    !hasTunedIn || isPaused || isCardHovered || isCardFocused || touchControlsOpen;
+    !hasTunedIn ||
+    isPaused ||
+    isCardHovered ||
+    isCardFocused ||
+    touchControlsOpen ||
+    queueOpen;
 
   return (
     <section className="relative flex h-[100svh] min-h-[540px] w-full flex-col justify-between overflow-hidden bg-[#140C08]">
@@ -793,7 +950,7 @@ export function RadioPlayer({
             />
           </div>
 
-          <p className="font-devanagari max-w-md px-2 text-xs text-paper sm:text-sm">
+          <p className="font-devanagari max-w-md px-2 text-xs text-paper drop-shadow-[0_2px_10px_rgba(20,12,8,0.9)] sm:text-sm">
             पुरान कुरता निकाल लS बाबू — {countdownDateLabel} के होलिका जरते पूरा टोला के स्पीकर फाटी
           </p>
         </div>
@@ -1070,15 +1227,23 @@ export function RadioPlayer({
                         <button
                           type="button"
                           onClick={handlePause}
-                          aria-label="Pause"
+                          aria-label={isTuningIn ? "Tuning in (click to pause)" : "Pause"}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-paper/20 px-4 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-paper/30 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
                         >
-                          <Pause
-                            className="h-3.5 w-3.5 shrink-0 fill-current"
-                            strokeWidth={1.5}
-                            aria-hidden="true"
-                          />
-                          <span>Pause</span>
+                          {isTuningIn ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 shrink-0 animate-spin"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Pause
+                              className="h-3.5 w-3.5 shrink-0 fill-current"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>{isTuningIn ? "Tuning in..." : "Pause"}</span>
                         </button>
                       )}
                     </div>
@@ -1149,11 +1314,30 @@ export function RadioPlayer({
                     </Link>
                   </div>
 
-                  {statusNotice ? (
-                    <span role="status" className="shrink-0 text-paper/80">
-                      {statusNotice}
-                    </span>
-                  ) : null}
+                  <div className="flex shrink-0 items-center gap-2">
+                    {statusNotice ? (
+                      <span role="status" className="text-paper/80">
+                        {statusNotice}
+                      </span>
+                    ) : null}
+
+                    {upcomingTracks.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setQueueOpen((prev) => !prev)}
+                        aria-expanded={queueOpen}
+                        aria-label="Toggle upcoming queue"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-paper/20 bg-paper/10 px-2 py-0.5 text-[10px] font-medium text-paper/90 transition-colors hover:bg-paper/20"
+                      >
+                        <ListMusic
+                          className="h-3 w-3 shrink-0"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span>Queue</span>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </>
             ) : (
@@ -1162,6 +1346,63 @@ export function RadioPlayer({
               </p>
             )}
           </div>
+
+          {/* Expandable Up-Next Queue overlay inside card */}
+          {queueOpen && upcomingTracks.length > 0 ? (
+            <div
+              role="dialog"
+              aria-label="Upcoming tracks queue"
+              className="absolute inset-0 z-20 flex flex-col justify-between bg-[rgba(18,10,7,0.92)] p-3.5 text-paper backdrop-blur-md sm:p-5"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-paper/15 pb-2">
+                <span className="text-xs font-medium text-paper/90">
+                  Up next in rotation
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQueueOpen(false)}
+                  aria-label="Close queue"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-paper/75 transition-colors hover:bg-paper/15 hover:text-paper"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
+
+              <ol className="my-2 flex-1 divide-y divide-paper/10 overflow-y-auto pr-1">
+                {upcomingTracks.map(({ stepOffset, song }) => (
+                  <li key={`${stepOffset}-${song.youtubeId}`}>
+                    <button
+                      type="button"
+                      onClick={() => handleJumpToQueueStep(stepOffset)}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-paper/10"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="w-4 shrink-0 font-mono text-[10px] text-paper/50 tabular-nums">
+                          {stepOffset}
+                        </span>
+                        <span className="truncate text-xs font-medium text-paper/90">
+                          {song.title}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-mono text-[10px] text-paper/60 tabular-nums">
+                        {formatDuration(song.durationSec)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="flex items-center justify-between text-[10px] text-paper/55">
+                <span>Tap any track to play now</span>
+                <Link
+                  href="/songs"
+                  className="text-paper/80 hover:text-paper hover:underline"
+                >
+                  Browse all {playableTracks.length}
+                </Link>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {listenerCount !== null ? (

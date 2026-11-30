@@ -6,7 +6,7 @@ import { getServerNowMs } from "../lib/ist.ts";
 export const dynamic = "force-dynamic";
 
 interface HomePageProps {
-  searchParams?: Promise<{ live?: string }>;
+  searchParams?: Promise<{ live?: string; song?: string }>;
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
@@ -45,6 +45,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         holiWindows={STATION_CONFIG.holiWindows}
         forceLive={forceLive}
         initialServerNowMs={initialServerNowMs}
+        initialSongSlug={resolvedSearchParams.song}
       />
     </div>
   );
