@@ -1042,61 +1042,64 @@ export function RadioPlayer({
             className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[44%] bg-gradient-to-t from-[rgba(20,12,8,0.72)] via-[rgba(20,12,8,0.32)] to-transparent"
           />
 
-          {/* Centered title block over sky & courtyard wall */}
-          <div className="relative z-20 mx-auto flex w-full max-w-3xl flex-col items-center px-4 pt-14 text-center drop-shadow-[0_2px_10px_rgba(20,12,8,0.65)] sm:pt-[calc(10svh+20px)]">
-            <p className="font-devanagari text-3xl leading-none text-paper sm:text-5xl md:text-6xl lg:text-7xl">
-              {STATION_CONFIG.hindiName}
-            </p>
-            <h1 className="mt-1 font-display text-xl leading-tight text-paper/95 sm:mt-2 sm:text-3xl lg:text-4xl">
-              {STATION_CONFIG.name}
-            </h1>
-            <p className="mt-1 max-w-lg text-[11px] text-paper/90 sm:mt-2 sm:text-sm lg:text-base">
-              {STATION_CONFIG.tagline}
-            </p>
-          </div>
-
-          {/* Centered countdown in the middle of the screen */}
-          {schedule.mode === "countdown" && schedule.countdown ? (
-            <div
-              aria-label="Countdown to Holi broadcast"
-              className="relative z-20 mx-auto flex flex-col items-center gap-2 px-4 text-center sm:gap-2.5"
-            >
-              <div className="flex items-center justify-center gap-2 sm:gap-3">
-                <FlipUnit
-                  label="Days"
-                  value={schedule.countdown.days}
-                  prevValue={prevCountdown?.days ?? schedule.countdown.days}
-                  labelTone="light"
-                  compact
-                />
-                <FlipUnit
-                  label="Hours"
-                  value={schedule.countdown.hours}
-                  prevValue={prevCountdown?.hours ?? schedule.countdown.hours}
-                  labelTone="light"
-                  compact
-                />
-                <FlipUnit
-                  label="Min"
-                  value={schedule.countdown.minutes}
-                  prevValue={prevCountdown?.minutes ?? schedule.countdown.minutes}
-                  labelTone="light"
-                  compact
-                />
-                <FlipUnit
-                  label="Sec"
-                  value={schedule.countdown.seconds}
-                  prevValue={prevCountdown?.seconds ?? schedule.countdown.seconds}
-                  labelTone="light"
-                  compact
-                />
-              </div>
-
-              <p className="font-devanagari max-w-md px-2 text-xs text-paper drop-shadow-[0_2px_10px_rgba(20,12,8,0.9)] sm:text-sm">
-                पुरान कुरता निकाल लS बाबू — {countdownDateLabel} के होलिका जरते पूरा टोला के स्पीकर फाटी
+          {/* On small screens: stack title + countdown together centered; on sm+ restore top title + center countdown */}
+          <div className="relative z-20 flex flex-1 flex-col items-center justify-center gap-4 px-4 pt-14 pb-2 sm:contents">
+            {/* Centered title block */}
+            <div className="mx-auto flex w-full max-w-3xl flex-col items-center text-center drop-shadow-[0_2px_10px_rgba(20,12,8,0.65)] sm:relative sm:z-20 sm:px-4 sm:pt-[calc(10svh+20px)]">
+              <p className="font-devanagari text-3xl leading-none text-paper sm:text-5xl md:text-6xl lg:text-7xl">
+                {STATION_CONFIG.hindiName}
+              </p>
+              <h1 className="mt-1 font-display text-xl leading-tight text-paper/95 sm:mt-2 sm:text-3xl lg:text-4xl">
+                {STATION_CONFIG.name}
+              </h1>
+              <p className="mt-1 max-w-lg text-[11px] text-paper/90 sm:mt-2 sm:text-sm lg:text-base">
+                {STATION_CONFIG.tagline}
               </p>
             </div>
-          ) : null}
+
+            {/* Centered countdown */}
+            {schedule.mode === "countdown" && schedule.countdown ? (
+              <div
+                aria-label="Countdown to Holi broadcast"
+                className="mx-auto flex flex-col items-center gap-2 text-center sm:relative sm:z-20 sm:gap-2.5 sm:px-4"
+              >
+                <div className="flex items-center justify-center gap-2 sm:gap-3">
+                  <FlipUnit
+                    label="Days"
+                    value={schedule.countdown.days}
+                    prevValue={prevCountdown?.days ?? schedule.countdown.days}
+                    labelTone="light"
+                    compact
+                  />
+                  <FlipUnit
+                    label="Hours"
+                    value={schedule.countdown.hours}
+                    prevValue={prevCountdown?.hours ?? schedule.countdown.hours}
+                    labelTone="light"
+                    compact
+                  />
+                  <FlipUnit
+                    label="Min"
+                    value={schedule.countdown.minutes}
+                    prevValue={prevCountdown?.minutes ?? schedule.countdown.minutes}
+                    labelTone="light"
+                    compact
+                  />
+                  <FlipUnit
+                    label="Sec"
+                    value={schedule.countdown.seconds}
+                    prevValue={prevCountdown?.seconds ?? schedule.countdown.seconds}
+                    labelTone="light"
+                    compact
+                  />
+                </div>
+
+                <p className="font-devanagari max-w-md px-2 text-xs text-paper drop-shadow-[0_2px_10px_rgba(20,12,8,0.9)] sm:text-sm">
+                  पुरान कुरता निकाल लS बाबू — {countdownDateLabel} के होलिका जरते पूरा टोला के स्पीकर फाटी
+                </p>
+              </div>
+            ) : null}
+          </div>
         </Fragment>
       ) : null}
 
