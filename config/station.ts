@@ -148,6 +148,7 @@ export const ROTATIONS: RotationConfig[] = [
       "SVTinoANLe8",
       "U1XzRy4N8zo",
       "aJ5D9NEPSKw",
+      "s7jyV0quv_A",
     ],
     kind: "request",
     startHourIst: null,
