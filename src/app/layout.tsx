@@ -92,7 +92,7 @@ export default function RootLayout({
       lang="en-IN"
       className={`${yatraOne.variable} ${googleSansFlex.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-paper text-ink flex flex-col">
+      <body className="flex min-h-dvh flex-col bg-paper text-ink">
         <SiteHeader />
         <RadioProvider
           songs={songs}

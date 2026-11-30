@@ -938,7 +938,7 @@ export function RadioPlayer({
       aria-hidden={!isHome && !hasTunedIn ? true : undefined}
       className={
         isHome
-          ? "relative flex h-[100svh] min-h-[540px] w-full flex-col justify-between overflow-hidden bg-[#140C08]"
+          ? "relative flex h-dvh min-h-[540px] w-full flex-col justify-between overflow-hidden bg-[#140C08]"
           : hasTunedIn
             ? "fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[360px] sm:bottom-5 sm:right-5"
             : "pointer-events-none fixed bottom-0 right-0 -z-10 h-0 w-0 overflow-hidden opacity-0"
