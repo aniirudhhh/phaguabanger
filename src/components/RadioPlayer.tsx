@@ -961,12 +961,6 @@ export function RadioPlayer({
             className="pointer-events-none absolute inset-0 z-10 bg-[rgba(20,12,8,0.25)]"
           />
 
-          {/* Soft radial darkening behind the upper centered title block */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-[9%] z-10 mx-auto h-[36%] max-w-2xl bg-[radial-gradient(ellipse_at_center,rgba(20,12,8,0.62)_0%,rgba(20,12,8,0.26)_54%,transparent_78%)] sm:top-[11%]"
-          />
-
           {/* Gentle bottom gradient behind the player card */}
           <div
             aria-hidden="true"
@@ -974,7 +968,7 @@ export function RadioPlayer({
           />
 
           {/* Centered title block over sky & courtyard wall */}
-          <div className="relative z-20 mx-auto flex w-full max-w-3xl flex-col items-center px-4 pt-14 text-center sm:pt-[calc(10svh+20px)]">
+          <div className="relative z-20 mx-auto flex w-full max-w-3xl flex-col items-center px-4 pt-14 text-center drop-shadow-[0_2px_10px_rgba(20,12,8,0.65)] sm:pt-[calc(10svh+20px)]">
             <p className="font-devanagari text-3xl leading-none text-paper sm:text-5xl md:text-6xl lg:text-7xl">
               {STATION_CONFIG.hindiName}
             </p>
