@@ -136,6 +136,7 @@ export function RadioPlayer({
   const [listenerCount, setListenerCount] = useState<number | null>(null);
   const [queueOpen, setQueueOpen] = useState<boolean>(false);
   const [audioOnlyMode, setAudioOnlyMode] = useState<boolean>(false);
+  const [shuffledIds, setShuffledIds] = useState<string[] | null>(null);
 
   const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
@@ -282,10 +283,19 @@ export function RadioPlayer({
     [baseRotation, nowMs]
   );
 
-  const playableTracks = useMemo(() => {
+  const canonicalTracks = useMemo(() => {
     const blocked = new Set(erroredIds);
     return songs.filter((song) => !blocked.has(song.youtubeId));
   }, [songs, erroredIds]);
+
+  const playableTracks = useMemo(() => {
+    if (!shuffledIds) return canonicalTracks;
+    const byId = new Map(canonicalTracks.map((song) => [song.youtubeId, song]));
+    const ordered = shuffledIds
+      .map((id) => byId.get(id))
+      .filter((song): song is CatalogSong => Boolean(song));
+    return ordered.length > 0 ? ordered : canonicalTracks;
+  }, [canonicalTracks, shuffledIds]);
 
   const activeClockMs = hasTunedIn && !isPaused ? nowMs : frozenNowMs;
   const shiftedNowMs = activeClockMs + stationShiftSec * 1000;
@@ -313,10 +323,10 @@ export function RadioPlayer({
 
   const lastHandledSongSlugRef = useRef<string | undefined>(undefined);
 
-  // Pick a requested song (?song=slug) or a random starting track on initial client mount
-  // (outside forced live mode) so every visit does not begin on the same song.
+  // Shuffle track order once on initial client mount (outside forced live mode)
+  // or cue a requested song (?song=slug) so every reload gets a fresh track order.
   useEffect(() => {
-    if (playableTracks.length === 0) return;
+    if (canonicalTracks.length === 0) return;
 
     const hasNewRequestedSlug =
       Boolean(initialSongSlug) &&
@@ -332,7 +342,7 @@ export function RadioPlayer({
 
     if (
       requestedIdx === -1 &&
-      (forceLive || schedule.mode === "live" || playableTracks.length <= 1)
+      (forceLive || schedule.mode === "live" || canonicalTracks.length <= 1)
     ) {
       return;
     }
@@ -343,27 +353,45 @@ export function RadioPlayer({
     }
 
     const timerId = window.setTimeout(() => {
-      const liveBase = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
-      const targetIdx =
-        requestedIdx !== -1
-          ? requestedIdx
-          : Math.floor(Math.random() * playableTracks.length);
-      let shiftSec = -liveBase.offsetSec;
-      let cursor = liveBase.songIndex;
-      while (cursor !== targetIdx) {
-        shiftSec += playableTracks[cursor].durationSec;
-        cursor = (cursor + 1) % playableTracks.length;
-      }
-      setStationShiftSec(shiftSec);
       if (requestedIdx !== -1) {
+        const liveBase = resolveSyncState(playableTracks, activeWindow, frozenNowMs);
+        let shiftSec = -liveBase.offsetSec;
+        let cursor = liveBase.songIndex;
+        while (cursor !== requestedIdx) {
+          shiftSec += playableTracks[cursor].durationSec;
+          cursor = (cursor + 1) % playableTracks.length;
+        }
+        setStationShiftSec(shiftSec);
         setHasManualSeek(true);
+        return;
       }
+
+      const nextOrder = [...canonicalTracks];
+      for (let i = nextOrder.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = nextOrder[i];
+        nextOrder[i] = nextOrder[j];
+        nextOrder[j] = tmp;
+      }
+
+      const nextIds = nextOrder.map((song) => song.youtubeId);
+      const shuffledBase = resolveSyncState(nextOrder, activeWindow, frozenNowMs);
+      setShuffledIds(nextIds);
+      setStationShiftSec(-shuffledBase.offsetSec);
     }, 0);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [initialSongSlug, forceLive, schedule.mode, playableTracks, activeWindow, frozenNowMs]);
+  }, [
+    initialSongSlug,
+    forceLive,
+    schedule.mode,
+    canonicalTracks,
+    playableTracks,
+    activeWindow,
+    frozenNowMs,
+  ]);
 
   useEffect(() => {
     syncRef.current = sync;
@@ -697,12 +725,13 @@ export function RadioPlayer({
   const handleReturnToLive = () => {
     if (!sync) return;
     markManualSeek();
+    setShuffledIds(null);
     setHasManualSeek(false);
     setStationShiftSec(0);
     setFrozenNowMs(nowMs);
     setIsPaused(false);
     if (hasTunedIn && playerReady && playerRef.current) {
-      const liveSync = resolveSyncState(playableTracks, activeWindow, nowMs);
+      const liveSync = resolveSyncState(canonicalTracks, activeWindow, nowMs);
       if (loadedVideoIdRef.current === liveSync.song.youtubeId) {
         playerRef.current.seekTo(liveSync.offsetSec, true);
         playerRef.current.playVideo();
