@@ -135,6 +135,7 @@ export function RadioPlayer({
   const [frozenNowMs, setFrozenNowMs] = useState<number>(initialServerNowMs);
   const [listenerCount, setListenerCount] = useState<number | null>(null);
   const [queueOpen, setQueueOpen] = useState<boolean>(false);
+  const [audioOnlyMode, setAudioOnlyMode] = useState<boolean>(false);
 
   const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
@@ -928,6 +929,7 @@ export function RadioPlayer({
     !isHome ||
     !hasTunedIn ||
     isPaused ||
+    audioOnlyMode ||
     isCardHovered ||
     isCardFocused ||
     touchControlsOpen ||
@@ -1071,13 +1073,15 @@ export function RadioPlayer({
           {hasTunedIn ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-hidden"
+              className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-300 ${
+                audioOnlyMode ? "opacity-0" : "opacity-100"
+              }`}
             >
               <div ref={playerHostRef} className="h-full w-full" />
             </div>
           ) : null}
 
-          {/* 16:9 thumbnail fallback before tune-in and while buffering */}
+          {/* 16:9 thumbnail fallback before tune-in, while buffering, and in Audio mode */}
           {sync ? (
             <Image
               src={`https://i.ytimg.com/vi/${sync.song.youtubeId}/mqdefault.jpg`}
@@ -1085,11 +1089,11 @@ export function RadioPlayer({
               fill
               sizes="460px"
               className={`pointer-events-none object-cover transition-opacity duration-500 ${
-                hasTunedIn && isPlaying
+                hasTunedIn && isPlaying && !audioOnlyMode
                   ? "opacity-0"
-                  : hasTunedIn
+                  : hasTunedIn && !audioOnlyMode
                     ? "opacity-85"
-                    : "opacity-60"
+                    : "opacity-65"
               }`}
             />
           ) : null}
@@ -1157,40 +1161,56 @@ export function RadioPlayer({
                 </Link>
               ) : null}
 
-              <div
-                className="flex h-5 shrink-0 items-center gap-[2.5px] pt-0.5"
-                aria-hidden="true"
+              <button
+                type="button"
+                onClick={() => setAudioOnlyMode((prev) => !prev)}
+                aria-pressed={audioOnlyMode}
+                aria-label={
+                  audioOnlyMode
+                    ? "Audio mode active (switch to video mode)"
+                    : "Video mode active (switch to audio mode)"
+                }
+                title={audioOnlyMode ? "Switch to Video" : "Switch to Audio"}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-medium transition-colors ${
+                  audioOnlyMode
+                    ? "border-paper/35 bg-paper/20 text-paper hover:bg-paper/30"
+                    : "border-paper/20 bg-paper/10 text-paper/90 hover:bg-paper/20 hover:text-paper"
+                }`}
               >
-              <span
-                className={`w-[2px] rounded-full bg-paper/90 ${
-                  hasTunedIn && isPlaying ? "animate-eq-1 h-4" : "h-2 opacity-60"
-                }`}
-              />
-              <span
-                className={`w-[2px] rounded-full bg-paper/90 ${
-                  hasTunedIn && isPlaying
-                    ? "animate-eq-2 h-5"
-                    : "h-3.5 opacity-70"
-                }`}
-              />
-              <span
-                className={`w-[2px] rounded-full bg-paper/90 ${
-                  hasTunedIn && isPlaying
-                    ? "animate-eq-3 h-4"
-                    : "h-2.5 opacity-60"
-                }`}
-              />
-              <span
-                className={`w-[2px] rounded-full bg-paper/90 ${
-                  hasTunedIn && isPlaying ? "animate-eq-1 h-5" : "h-4 opacity-75"
-                }`}
-              />
-              <span
-                className={`w-[2px] rounded-full bg-paper/90 ${
-                  hasTunedIn && isPlaying ? "animate-eq-2 h-3" : "h-2 opacity-60"
-                }`}
-              />
-            </div>
+                <span
+                  className="flex h-3.5 items-center gap-[2px]"
+                  aria-hidden="true"
+                >
+                  <span
+                    className={`w-[2px] rounded-full bg-current ${
+                      hasTunedIn && isPlaying ? "animate-eq-1 h-3" : "h-1.5 opacity-70"
+                    }`}
+                  />
+                  <span
+                    className={`w-[2px] rounded-full bg-current ${
+                      hasTunedIn && isPlaying
+                        ? "animate-eq-2 h-3.5"
+                        : "h-2.5 opacity-80"
+                    }`}
+                  />
+                  <span
+                    className={`w-[2px] rounded-full bg-current ${
+                      hasTunedIn && isPlaying ? "animate-eq-3 h-3" : "h-2 opacity-70"
+                    }`}
+                  />
+                  <span
+                    className={`w-[2px] rounded-full bg-current ${
+                      hasTunedIn && isPlaying ? "animate-eq-1 h-3.5" : "h-3 opacity-85"
+                    }`}
+                  />
+                  <span
+                    className={`w-[2px] rounded-full bg-current ${
+                      hasTunedIn && isPlaying ? "animate-eq-2 h-2.5" : "h-1.5 opacity-70"
+                    }`}
+                  />
+                </span>
+                <span>{audioOnlyMode ? "Audio" : "Video"}</span>
+              </button>
             </div>
           </div>
 
