@@ -62,3 +62,38 @@ test("production without Upstash Redis returns supported=false honestly", async 
     if (prevToken !== undefined) process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
   }
 });
+
+test("strips accidental surrounding quotes from Upstash REST env values", async () => {
+  const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const prevFetch = globalThis.fetch;
+
+  let capturedUrl = "";
+  let capturedAuth = "";
+  process.env.UPSTASH_REDIS_REST_URL = '"https://example.upstash.io/"';
+  process.env.UPSTASH_REDIS_REST_TOKEN = '"secret-token"';
+  globalThis.fetch = (async (input, init) => {
+    capturedUrl = String(input);
+    const headers = new Headers(init?.headers);
+    capturedAuth = headers.get("authorization") ?? "";
+    return new Response(
+      JSON.stringify([{ result: 1 }, { result: 0 }, { result: 3 }]),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await recordListenerHeartbeat("session-001", {
+      nodeEnv: "production",
+    });
+    assert.equal(capturedUrl, "https://example.upstash.io/pipeline");
+    assert.equal(capturedAuth, "Bearer secret-token");
+    assert.deepEqual(res, { supported: true, count: 3 });
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevUrl !== undefined) process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+    else delete process.env.UPSTASH_REDIS_REST_URL;
+    if (prevToken !== undefined) process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+    else delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+});

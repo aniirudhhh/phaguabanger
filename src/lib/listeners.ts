@@ -9,9 +9,22 @@ export interface ListenerCountResult {
   count: number | null;
 }
 
+function normalizeEnvValue(raw: string | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    const inner = trimmed.slice(1, -1).trim();
+    return inner || null;
+  }
+  return trimmed;
+}
+
 function getUpstashConfig(): { url: string; token: string } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const url = normalizeEnvValue(process.env.UPSTASH_REDIS_REST_URL);
+  const token = normalizeEnvValue(process.env.UPSTASH_REDIS_REST_TOKEN);
   if (!url || !token) return null;
   return { url: url.replace(/\/$/, ""), token };
 }
