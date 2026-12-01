@@ -16,6 +16,8 @@ import type { CatalogSong } from "../lib/types.ts";
 interface RadioContextValue {
   playSongBySlug: (slug: string) => void;
   setRouteParams: (params: { forceLive: boolean; songSlug?: string }) => void;
+  currentSongSlug: string | null;
+  isPlaying: boolean;
 }
 
 const RadioContext = createContext<RadioContextValue | null>(null);
@@ -45,11 +47,30 @@ export function RadioProvider({
   const [requestedSongSlug, setRequestedSongSlug] = useState<
     string | undefined
   >(undefined);
+  const [playbackState, setPlaybackState] = useState<{
+    currentSongSlug: string | null;
+    isPlaying: boolean;
+  }>({
+    currentSongSlug: null,
+    isPlaying: false,
+  });
   const playSongRef = useRef<((slug: string) => void) | null>(null);
 
   const registerPlaySongHandler = useCallback(
     (handler: (slug: string) => void) => {
       playSongRef.current = handler;
+    },
+    []
+  );
+
+  const handlePlaybackStateChange = useCallback(
+    (next: { currentSongSlug: string | null; isPlaying: boolean }) => {
+      setPlaybackState((prev) =>
+        prev.currentSongSlug === next.currentSongSlug &&
+        prev.isPlaying === next.isPlaying
+          ? prev
+          : next
+      );
     },
     []
   );
@@ -69,7 +90,14 @@ export function RadioProvider({
   );
 
   return (
-    <RadioContext.Provider value={{ playSongBySlug, setRouteParams }}>
+    <RadioContext.Provider
+      value={{
+        playSongBySlug,
+        setRouteParams,
+        currentSongSlug: playbackState.currentSongSlug,
+        isPlaying: playbackState.isPlaying,
+      }}
+    >
       <RadioPlayer
         songs={songs}
         rotations={rotations}
@@ -78,6 +106,7 @@ export function RadioProvider({
         initialServerNowMs={initialServerNowMs}
         initialSongSlug={requestedSongSlug}
         onRegisterPlaySongHandler={registerPlaySongHandler}
+        onPlaybackStateChange={handlePlaybackStateChange}
       />
       {children}
     </RadioContext.Provider>

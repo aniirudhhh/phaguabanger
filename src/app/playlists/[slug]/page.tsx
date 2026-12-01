@@ -129,7 +129,7 @@ export default async function PlaylistPage({ params }: PlaylistPageProps) {
       <section aria-label="Tracklist" className="mt-8">
         {tracks.length === 0 ? (
           <div className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-secondary">
-            No tracks ingested for this rotation yet.
+            No tracks in this rotation yet
           </div>
         ) : (
           <ol className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">

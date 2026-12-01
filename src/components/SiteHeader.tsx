@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Radio, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { STATION_CONFIG } from "../../config/station.ts";
 
 function GitHubIcon({ className }: { className?: string }) {
@@ -43,7 +44,7 @@ export function SiteHeader() {
     <header
       className={
         isHome
-          ? "absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-[rgba(20,12,8,0.68)] via-[rgba(20,12,8,0.28)] to-transparent text-paper"
+          ? "absolute inset-x-0 top-0 z-30 select-none bg-gradient-to-b from-[rgba(20,12,8,0.68)] via-[rgba(20,12,8,0.28)] to-transparent text-paper"
           : "border-b border-line bg-paper text-ink"
       }
     >
@@ -55,12 +56,15 @@ export function SiteHeader() {
             isHome ? "text-paper hover:text-paper/80" : "text-ink hover:text-gulaal"
           }`}
         >
-          <Radio
-            className={`h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px] ${
-              isHome ? "text-paper" : "text-gulaal"
-            }`}
-            strokeWidth={1.5}
+          <Image
+            src="/logo.svg"
+            alt=""
+            width={24}
+            height={24}
+            unoptimized
+            draggable={false}
             aria-hidden="true"
+            className="h-6 w-6 shrink-0 select-none [-webkit-user-drag:none]"
           />
           <span className="truncate font-display text-base tracking-tight sm:text-xl">
             {STATION_CONFIG.name}
@@ -122,7 +126,7 @@ export function SiteHeader() {
             rel="noopener noreferrer"
             aria-label="GitHub profile (opens in a new tab)"
             title="GitHub"
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors ${
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-[transform,colors,background-color,border-color] duration-150 active:scale-95 ${
               isHome
                 ? "border-paper/25 bg-paper/10 text-paper hover:bg-paper/20"
                 : "border-line bg-surface text-ink hover:border-ink/30"
@@ -141,7 +145,7 @@ export function SiteHeader() {
             rel="noopener noreferrer"
             aria-label="GitHub profile (opens in a new tab)"
             title="GitHub"
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-[transform,colors,background-color,border-color] duration-150 active:scale-95 ${
               isHome
                 ? "border-paper/25 bg-paper/10 text-paper hover:bg-paper/20"
                 : "border-line bg-surface text-ink hover:border-ink/30"
@@ -156,90 +160,106 @@ export function SiteHeader() {
             aria-expanded={menuOpen}
             aria-controls="mobile-nav-menu"
             aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+            className={`relative inline-flex h-8 w-8 items-center justify-center rounded-full border transition-[transform,colors,background-color,border-color] duration-150 active:scale-95 ${
               isHome
                 ? "border-paper/25 bg-paper/10 text-paper hover:bg-paper/20"
                 : "border-line bg-surface text-ink hover:border-ink/30"
             }`}
           >
-            {menuOpen ? (
-              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <Menu className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            )}
+            <Menu
+              className={`h-4 w-4 transition-[transform,opacity] duration-200 ${
+                menuOpen ? "rotate-90 scale-75 opacity-0" : "rotate-0 scale-100 opacity-100"
+              }`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <X
+              className={`absolute h-4 w-4 transition-[transform,opacity] duration-200 ${
+                menuOpen ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-75 opacity-0"
+              }`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>
 
       {/* Mobile navigation dropdown */}
-      {menuOpen ? (
-        <nav
-          id="mobile-nav-menu"
-          aria-label="Mobile navigation"
-          className={`mx-4 mb-3 rounded-2xl border p-2 backdrop-blur-md sm:hidden ${
-            isHome
-              ? "border-paper/20 bg-[rgba(20,12,8,0.88)] text-paper"
-              : "border-line bg-paper text-ink shadow-sm"
-          }`}
-        >
-          <div className="flex flex-col gap-1">
-            <Link
-              href="/"
-              onClick={() => setMenuOpen(false)}
-              aria-current={isHome ? "page" : undefined}
-              className={`flex min-h-[42px] items-center rounded-xl px-3 text-sm font-medium transition-colors ${
-                isHome
-                  ? "bg-paper/15 text-paper"
+      <nav
+        id="mobile-nav-menu"
+        aria-label="Mobile navigation"
+        aria-hidden={!menuOpen}
+        className={`mx-4 overflow-hidden rounded-2xl border backdrop-blur-md transition-[opacity,transform,visibility,max-height,margin,padding] duration-200 ease-out sm:hidden ${
+          menuOpen
+            ? "visible mb-3 max-h-80 translate-y-0 p-2 opacity-100"
+            : "pointer-events-none invisible mb-0 max-h-0 -translate-y-2 border-transparent p-0 opacity-0"
+        } ${
+          isHome
+            ? "border-paper/20 bg-[rgba(20,12,8,0.88)] text-paper"
+            : "border-line bg-paper text-ink shadow-sm"
+        }`}
+      >
+        <div className="flex flex-col gap-1">
+          <Link
+            href="/"
+            tabIndex={menuOpen ? undefined : -1}
+            onClick={() => setMenuOpen(false)}
+            aria-current={isHome ? "page" : undefined}
+            className={`flex min-h-[42px] items-center rounded-xl px-3 text-sm font-medium transition-[transform,colors,background-color] duration-150 active:scale-[0.98] ${
+              isHome
+                ? "bg-paper/15 text-paper"
+                : "text-ink-secondary hover:bg-surface hover:text-ink"
+            }`}
+          >
+            Radio
+          </Link>
+          <Link
+            href="/songs"
+            tabIndex={menuOpen ? undefined : -1}
+            onClick={() => setMenuOpen(false)}
+            aria-current={isSongs ? "page" : undefined}
+            className={`flex min-h-[42px] items-center rounded-xl px-3 text-sm font-medium transition-[transform,colors,background-color] duration-150 active:scale-[0.98] ${
+              isHome
+                ? "text-paper/85 hover:bg-paper/10 hover:text-paper"
+                : isSongs
+                  ? "bg-surface text-ink"
                   : "text-ink-secondary hover:bg-surface hover:text-ink"
-              }`}
-            >
-              Radio
-            </Link>
-            <Link
-              href="/songs"
-              onClick={() => setMenuOpen(false)}
-              aria-current={isSongs ? "page" : undefined}
-              className={`flex min-h-[42px] items-center rounded-xl px-3 text-sm font-medium transition-colors ${
-                isHome
-                  ? "text-paper/85 hover:bg-paper/10 hover:text-paper"
-                  : isSongs
-                    ? "bg-surface text-ink"
-                    : "text-ink-secondary hover:bg-surface hover:text-ink"
-              }`}
-            >
-              All songs
-            </Link>
-            <Link
-              href="/terms"
-              onClick={() => setMenuOpen(false)}
-              aria-current={isTerms ? "page" : undefined}
-              className={`flex min-h-[42px] items-center rounded-xl px-3 text-sm font-medium transition-colors ${
-                isHome
-                  ? "text-paper/85 hover:bg-paper/10 hover:text-paper"
-                  : isTerms
-                    ? "bg-surface text-ink"
-                    : "text-ink-secondary hover:bg-surface hover:text-ink"
-              }`}
-            >
-              Terms &amp; Conditions
-            </Link>
-            <a
-              href={STATION_CONFIG.githubUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setMenuOpen(false)}
-              className={`flex min-h-[42px] items-center justify-between rounded-xl px-3 text-sm font-medium transition-colors ${
-                isHome
-                  ? "text-paper/85 hover:bg-paper/10 hover:text-paper"
+            }`}
+          >
+            All songs
+          </Link>
+          <Link
+            href="/terms"
+            tabIndex={menuOpen ? undefined : -1}
+            onClick={() => setMenuOpen(false)}
+            aria-current={isTerms ? "page" : undefined}
+            className={`flex min-h-[42px] items-center rounded-xl px-3 text-sm font-medium transition-[transform,colors,background-color] duration-150 active:scale-[0.98] ${
+              isHome
+                ? "text-paper/85 hover:bg-paper/10 hover:text-paper"
+                : isTerms
+                  ? "bg-surface text-ink"
                   : "text-ink-secondary hover:bg-surface hover:text-ink"
-              }`}
-            >
-              <span>GitHub Profile</span>
-              <GitHubIcon className="h-4 w-4 opacity-80" />
-            </a>
-          </div>
-        </nav>
-      ) : null}
+            }`}
+          >
+            Terms &amp; Conditions
+          </Link>
+          <a
+            href={STATION_CONFIG.githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            tabIndex={menuOpen ? undefined : -1}
+            onClick={() => setMenuOpen(false)}
+            className={`flex min-h-[42px] items-center justify-between rounded-xl px-3 text-sm font-medium transition-[transform,colors,background-color] duration-150 active:scale-[0.98] ${
+              isHome
+                ? "text-paper/85 hover:bg-paper/10 hover:text-paper"
+                : "text-ink-secondary hover:bg-surface hover:text-ink"
+            }`}
+          >
+            <span>GitHub Profile</span>
+            <GitHubIcon className="h-4 w-4 opacity-80" />
+          </a>
+        </div>
+      </nav>
     </header>
   );
 }

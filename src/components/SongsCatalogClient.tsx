@@ -60,7 +60,7 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
   if (songs.length === 0) {
     return (
       <p className="rounded-xl border border-line bg-surface px-4 py-4 text-sm text-ink-secondary">
-        No tracks ingested yet.
+        No tracks added yet
       </p>
     );
   }
@@ -82,7 +82,7 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search songs or singers..."
+              placeholder="Search songs or singers"
               aria-label="Search songs or singers"
               className="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-9 text-sm text-ink placeholder:text-ink-muted focus:border-gulaal focus:outline-none"
             />
@@ -91,7 +91,7 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-pressed hover:text-ink"
+                className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted transition-[transform,colors,background-color] duration-150 hover:bg-surface-pressed hover:text-ink active:scale-90"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -107,7 +107,7 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
           <div
             role="group"
             aria-label="Filter by artist"
-            className="flex flex-wrap items-center gap-2"
+            className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
           >
             {availableChips.map((chip) => {
               const active = selectedSinger === chip.query;
@@ -121,7 +121,7 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
                     )
                   }
                   aria-pressed={active}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-[transform,colors,background-color,border-color] duration-150 active:scale-95 ${
                     active
                       ? "border-gulaal bg-gulaal text-paper"
                       : "border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink"
@@ -137,7 +137,7 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
 
       {filteredSongs.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-line bg-surface px-4 py-5 text-sm text-ink-secondary">
-          <p>No songs match that filter.</p>
+          <p>No songs match that filter</p>
           {hasFilters ? (
             <button
               type="button"
@@ -145,7 +145,7 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
                 setSearchQuery("");
                 setSelectedSinger("");
               }}
-              className="rounded-full border border-line-strong px-3 py-1 text-xs font-medium text-ink transition-colors hover:bg-surface-pressed"
+              className="rounded-full border border-line-strong px-3 py-1 text-xs font-medium text-ink transition-[transform,colors,background-color] duration-150 hover:bg-surface-pressed active:scale-95"
             >
               Reset filters
             </button>
@@ -154,6 +154,8 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
       ) : (
         <ol className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {filteredSongs.map(({ song, index }) => {
+            const isCurrentSong = radio?.currentSongSlug === song.slug;
+            const isCurrentPlaying = isCurrentSong && Boolean(radio?.isPlaying);
             const metaLine = [
               song.artist,
               song.film,
@@ -165,16 +167,24 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
             return (
               <li
                 key={song.youtubeId}
-                className="flex flex-col gap-2 px-4 py-3.5 transition-colors hover:bg-surface-pressed sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                className={`flex flex-col gap-2 px-4 py-3.5 transition-colors hover:bg-surface-pressed sm:flex-row sm:items-center sm:justify-between sm:px-5 ${
+                  isCurrentSong ? "bg-surface-pressed/65" : ""
+                }`}
               >
                 <div className="flex min-w-0 items-baseline gap-3.5">
-                  <span className="w-6 shrink-0 font-mono text-xs text-ink-muted tabular-nums">
+                  <span
+                    className={`w-6 shrink-0 font-mono text-xs tabular-nums ${
+                      isCurrentSong ? "font-semibold text-gulaal" : "text-ink-muted"
+                    }`}
+                  >
                     {String(index).padStart(2, "0")}
                   </span>
                   <div className="min-w-0">
                     <Link
                       href={`/songs/${song.slug}`}
-                      className="block truncate text-[15px] font-medium text-ink hover:text-gulaal"
+                      className={`block truncate text-[15px] font-medium transition-colors hover:text-gulaal ${
+                        isCurrentSong ? "text-gulaal" : "text-ink"
+                      }`}
                     >
                       {song.title}
                     </Link>
@@ -191,19 +201,46 @@ export function SongsCatalogClient({ songs }: SongsCatalogClientProps) {
                     <button
                       type="button"
                       onClick={() => radio.playSongBySlug(song.slug)}
-                      className="inline-flex items-center gap-1 rounded-full border border-gulaal/30 bg-gulaal/10 px-2.5 py-1 font-medium text-gulaal transition-colors hover:bg-gulaal hover:text-paper"
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition-[transform,colors,background-color] duration-150 active:scale-95 ${
+                        isCurrentSong
+                          ? "border-gulaal bg-gulaal text-paper"
+                          : "border-gulaal/30 bg-gulaal/10 text-gulaal hover:bg-gulaal hover:text-paper"
+                      }`}
                     >
-                      <Play
-                        className="h-3 w-3 fill-current"
-                        strokeWidth={1.5}
-                        aria-hidden="true"
-                      />
-                      <span>Play</span>
+                      {isCurrentSong ? (
+                        <span
+                          className="flex h-3 items-center gap-[2px]"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className={`w-[2px] rounded-full bg-current ${
+                              isCurrentPlaying ? "animate-eq-1 h-2.5" : "h-1.5 opacity-80"
+                            }`}
+                          />
+                          <span
+                            className={`w-[2px] rounded-full bg-current ${
+                              isCurrentPlaying ? "animate-eq-2 h-3" : "h-2.5 opacity-90"
+                            }`}
+                          />
+                          <span
+                            className={`w-[2px] rounded-full bg-current ${
+                              isCurrentPlaying ? "animate-eq-3 h-2.5" : "h-1.5 opacity-80"
+                            }`}
+                          />
+                        </span>
+                      ) : (
+                        <Play
+                          className="h-3 w-3 fill-current"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{isCurrentPlaying ? "Playing" : isCurrentSong ? "Selected" : "Play"}</span>
                     </button>
                   ) : (
                     <Link
                       href={`/?song=${song.slug}`}
-                      className="inline-flex items-center gap-1 rounded-full border border-gulaal/30 bg-gulaal/10 px-2.5 py-1 font-medium text-gulaal transition-colors hover:bg-gulaal hover:text-paper"
+                      className="inline-flex items-center gap-1 rounded-full border border-gulaal/30 bg-gulaal/10 px-2.5 py-1 font-medium text-gulaal transition-[transform,colors,background-color] duration-150 hover:bg-gulaal hover:text-paper active:scale-95"
                     >
                       <Play
                         className="h-3 w-3 fill-current"

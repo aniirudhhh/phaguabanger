@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <rect width="40" height="40" rx="9" fill="#C2185B" />
+  <path
+    fill="#FFF4E6"
+    fill-rule="evenodd"
+    d="M11 15H29A3 3 0 0 1 32 18V29A3 3 0 0 1 29 32H11A3 3 0 0 1 8 29V18A3 3 0 0 1 11 15ZM15.5 18.7A4.8 4.8 0 1 0 15.5 28.3A4.8 4.8 0 1 0 15.5 18.7ZM26.5 21.2A2.3 2.3 0 1 0 26.5 25.8A2.3 2.3 0 1 0 26.5 21.2Z"
+  />
+  <line
+    x1="17.5"
+    y1="15.2"
+    x2="27.5"
+    y2="7.5"
+    stroke="#FFF4E6"
+    stroke-width="2.2"
+    stroke-linecap="round"
+  />
+  <circle cx="15.5" cy="23.5" r="2.2" fill="#F59E0B" />
+  <circle cx="12.5" cy="11.5" r="1.7" fill="#F59E0B" />
+  <circle cx="8.2" cy="10.2" r="1.35" fill="#F59E0B" />
+  <circle cx="5.6" cy="14.2" r="1.15" fill="#F59E0B" />
+</svg>

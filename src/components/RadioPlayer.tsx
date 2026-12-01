@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -41,6 +42,10 @@ import {
   shouldResyncDrift,
 } from "../lib/sync.ts";
 import { FlipUnit } from "./FlipUnit.tsx";
+import {
+  GulaalSplashLayer,
+  type GulaalSplashHandle,
+} from "./GulaalSplashLayer.tsx";
 import type { CatalogSong, SyncResolution } from "../lib/types.ts";
 
 interface YTPlayerInstance {
@@ -94,6 +99,10 @@ interface RadioPlayerProps {
   initialServerNowMs: number;
   initialSongSlug?: string;
   onRegisterPlaySongHandler?: (handler: (slug: string) => void) => void;
+  onPlaybackStateChange?: (state: {
+    currentSongSlug: string | null;
+    isPlaying: boolean;
+  }) => void;
 }
 
 export function RadioPlayer({
@@ -104,6 +113,7 @@ export function RadioPlayer({
   initialServerNowMs,
   initialSongSlug,
   onRegisterPlaySongHandler,
+  onPlaybackStateChange,
 }: RadioPlayerProps) {
   const pathname = usePathname();
   const isHome = pathname === "/";
@@ -140,6 +150,7 @@ export function RadioPlayer({
   const [touchActivityTick, setTouchActivityTick] = useState<number>(0);
 
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const gulaalSplashRef = useRef<GulaalSplashHandle | null>(null);
   const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const loadedVideoIdRef = useRef<string | null>(null);
@@ -827,6 +838,13 @@ export function RadioPlayer({
     onRegisterPlaySongHandler?.(playSongBySlug);
   }, [onRegisterPlaySongHandler, playSongBySlug]);
 
+  useEffect(() => {
+    onPlaybackStateChange?.({
+      currentSongSlug: hasTunedIn && sync ? sync.song.slug : null,
+      isPlaying: hasTunedIn && !isPaused && isPlaying,
+    });
+  }, [onPlaybackStateChange, hasTunedIn, isPaused, isPlaying, sync]);
+
   const upcomingTracks = useMemo(() => {
     if (!sync || playableTracks.length <= 1) return [];
     const count = Math.min(5, playableTracks.length - 1);
@@ -1011,23 +1029,36 @@ export function RadioPlayer({
   return (
     <section
       aria-hidden={!isHome && !hasTunedIn ? true : undefined}
+      onPointerDown={(e) => {
+        if (!isHome) return;
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
+        if (
+          cardRef.current?.contains(target) ||
+          target.closest("a, button, input, [role='dialog']")
+        ) {
+          return;
+        }
+        gulaalSplashRef.current?.burstAt(e.clientX, e.clientY);
+      }}
       className={
         isHome
-          ? "relative flex h-dvh min-h-[540px] w-full flex-col justify-between overflow-hidden bg-[#140C08]"
+          ? "relative flex h-dvh min-h-[540px] w-full select-none flex-col justify-between overflow-hidden bg-[#140C08]"
           : hasTunedIn
-            ? "fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[360px] sm:bottom-5 sm:right-5"
+            ? "animate-mini-player-enter fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[360px] select-none sm:bottom-5 sm:right-5"
             : "pointer-events-none fixed bottom-0 right-0 -z-10 h-0 w-0 overflow-hidden opacity-0"
       }
     >
       {isHome ? (
         <Fragment key="hero-stage">
           <Image
-            src="/images/aangan-holi.png"
+            src="/images/holi-hero.png"
             alt="A sunlit North Indian courtyard on Holi: a woman pours pink colour from a balcony with handprints, children play with a brass pichkari and throw magenta and yellow gulaal, women sit on porch steps beside a wooden radio and laddoos, and men play dholak and harmonium on a charpai with steel thandai glasses."
             fill
             priority
+            draggable={false}
             sizes="100vw"
-            className="object-cover object-[46%_55%] md:object-[50%_55%]"
+            className="pointer-events-none select-none object-cover object-[46%_55%] [-webkit-user-drag:none] md:object-[50%_55%]"
           />
 
           {/* Light, even overlay so the illustration stays bright and colourful */}
@@ -1041,6 +1072,8 @@ export function RadioPlayer({
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[44%] bg-gradient-to-t from-[rgba(20,12,8,0.72)] via-[rgba(20,12,8,0.32)] to-transparent"
           />
+
+          <GulaalSplashLayer ref={gulaalSplashRef} />
 
           {/* On small screens: stack title + countdown together centered; on sm+ restore top title + center countdown */}
           <div className="relative z-20 flex flex-1 flex-col items-center justify-center gap-4 px-4 pt-14 pb-2 sm:contents">
@@ -1186,8 +1219,9 @@ export function RadioPlayer({
               src={`https://i.ytimg.com/vi/${sync.song.youtubeId}/mqdefault.jpg`}
               alt={sync.song.title}
               fill
+              draggable={false}
               sizes="460px"
-              className={`pointer-events-none object-cover transition-opacity duration-500 ${
+              className={`pointer-events-none select-none object-cover [-webkit-user-drag:none] transition-opacity duration-500 ${
                 hasTunedIn && isPlaying && !audioOnlyMode
                   ? "opacity-0"
                   : hasTunedIn && !audioOnlyMode
@@ -1232,7 +1266,7 @@ export function RadioPlayer({
                 <button
                   type="button"
                   onClick={handleReturnToLive}
-                  className="whitespace-nowrap rounded-full border border-paper/25 bg-paper/15 px-2 py-0.5 text-[10px] font-medium text-paper transition-colors hover:bg-paper/25"
+                  className="whitespace-nowrap rounded-full border border-paper/25 bg-paper/15 px-2 py-0.5 text-[10px] font-medium text-paper transition-[transform,colors,background-color] duration-150 hover:bg-paper/25 active:scale-95"
                 >
                   Back to live
                 </button>
@@ -1250,7 +1284,7 @@ export function RadioPlayer({
                   href="/"
                   aria-label="Open full radio player"
                   title="Open full player"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-paper/20 bg-paper/10 text-paper/85 transition-colors hover:bg-paper/20 hover:text-paper"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-paper/20 bg-paper/10 text-paper/85 transition-[transform,colors,background-color] duration-150 hover:bg-paper/20 hover:text-paper active:scale-95"
                 >
                   <Maximize2
                     className="h-3 w-3"
@@ -1270,7 +1304,7 @@ export function RadioPlayer({
                     : "Video mode active (switch to audio mode)"
                 }
                 title={audioOnlyMode ? "Switch to Video" : "Switch to Audio"}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-medium transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-medium transition-[transform,colors,background-color,border-color] duration-150 active:scale-95 ${
                   audioOnlyMode
                     ? "border-paper/35 bg-paper/20 text-paper hover:bg-paper/30"
                     : "border-paper/20 bg-paper/10 text-paper/90 hover:bg-paper/20 hover:text-paper"
@@ -1329,7 +1363,7 @@ export function RadioPlayer({
                     hasTunedIn ? "opacity-100" : "opacity-80"
                   }`}
                 >
-                  <div className="min-w-0">
+                  <div key={sync.song.youtubeId} className="animate-track-enter min-w-0">
                     {currentTrackMeta ? (
                       <p className="truncate text-xs text-paper/75">
                         {currentTrackMeta}
@@ -1351,7 +1385,7 @@ export function RadioPlayer({
                         rel="noopener noreferrer"
                         aria-label={`Listen to ${sync.song.title} on Spotify`}
                         title="Spotify"
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-paper/85 transition-[transform,colors,background-color] duration-150 hover:bg-paper/15 hover:text-paper active:scale-95"
                       >
                         <Disc3
                           className="h-4 w-4"
@@ -1367,7 +1401,7 @@ export function RadioPlayer({
                       rel="noopener noreferrer"
                       aria-label={`Listen to ${sync.song.title} on YouTube Music`}
                       title="YouTube Music"
-                      className="flex h-7 w-7 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-paper/85 transition-[transform,colors,background-color] duration-150 hover:bg-paper/15 hover:text-paper active:scale-95"
                     >
                       <Music2
                         className="h-4 w-4"
@@ -1383,18 +1417,20 @@ export function RadioPlayer({
                   <span className="shrink-0 font-mono text-[10px] text-paper/75 tabular-nums">
                     {formatDuration(sync.offsetSec)}
                   </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(1, sync.song.durationSec - 1)}
-                    value={Math.min(sync.offsetSec, Math.max(1, sync.song.durationSec - 1))}
-                    onChange={(e) => handleSeekOffset(Number(e.target.value))}
-                    aria-label="Seek track position"
-                    style={{
-                      background: `linear-gradient(to right, #FAF3E8 ${progressPct}%, rgba(250,243,232,0.25) ${progressPct}%)`,
-                    }}
-                    className="slider-flat h-1.5 min-w-0 flex-1 cursor-pointer rounded-full"
-                  />
+                  <div className="flex h-3 min-w-0 flex-1 items-center">
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, sync.song.durationSec - 1)}
+                      value={Math.min(sync.offsetSec, Math.max(1, sync.song.durationSec - 1))}
+                      onChange={(e) => handleSeekOffset(Number(e.target.value))}
+                      aria-label="Seek track position"
+                      style={{
+                        background: `linear-gradient(to right, #FAF3E8 ${progressPct}%, rgba(250,243,232,0.25) ${progressPct}%)`,
+                      }}
+                      className="slider-flat h-1.5 w-full cursor-pointer rounded-full transition-[height] duration-150 hover:h-2 focus-visible:h-2 active:h-2"
+                    />
+                  </div>
                   <span className="shrink-0 font-mono text-[10px] text-paper/75 tabular-nums">
                     {formatDuration(sync.song.durationSec)}
                   </span>
@@ -1408,10 +1444,10 @@ export function RadioPlayer({
                       onClick={handleSkipPrevious}
                       aria-label="Previous song"
                       title="Previous song"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper sm:h-8 sm:w-8"
+                      className="group flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-[transform,colors,background-color] duration-150 hover:bg-paper/15 hover:text-paper active:scale-90 sm:h-8 sm:w-8"
                     >
                       <SkipBack
-                        className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4"
+                        className="h-3.5 w-3.5 fill-current transition-transform duration-150 group-active:-translate-x-0.5 sm:h-4 sm:w-4"
                         strokeWidth={1.5}
                         aria-hidden="true"
                       />
@@ -1419,11 +1455,33 @@ export function RadioPlayer({
 
                     <div className="relative">
                       {burstCount > 0 ? (
-                        <span
-                          key={burstCount}
-                          aria-hidden="true"
-                          className="animate-gulaal-burst pointer-events-none absolute inset-0 rounded-full border-2 border-paper"
-                        />
+                        <Fragment key={burstCount}>
+                          <span
+                            aria-hidden="true"
+                            className="animate-gulaal-burst pointer-events-none absolute inset-0 rounded-full border-2 border-paper"
+                          />
+                          {[
+                            { x: "-26px", y: "-18px", color: "#F59E0B", size: "h-1.5 w-1.5" },
+                            { x: "26px", y: "-16px", color: "#EC4899", size: "h-1.5 w-1.5" },
+                            { x: "-30px", y: "8px", color: "#22C55E", size: "h-1 w-1" },
+                            { x: "30px", y: "10px", color: "#F59E0B", size: "h-1 w-1" },
+                            { x: "-10px", y: "-24px", color: "#FAF3E8", size: "h-1 w-1" },
+                            { x: "14px", y: "22px", color: "#C2185B", size: "h-1.5 w-1.5" },
+                          ].map((fleck, idx) => (
+                            <span
+                              key={idx}
+                              aria-hidden="true"
+                              style={
+                                {
+                                  "--bx": fleck.x,
+                                  "--by": fleck.y,
+                                  backgroundColor: fleck.color,
+                                } as CSSProperties
+                              }
+                              className={`animate-gulaal-fleck pointer-events-none absolute left-1/2 top-1/2 rounded-full ${fleck.size}`}
+                            />
+                          ))}
+                        </Fragment>
                       ) : null}
 
                       {!hasTunedIn || isPaused ? (
@@ -1431,7 +1489,7 @@ export function RadioPlayer({
                           type="button"
                           onClick={handlePlay}
                           aria-label="Play"
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gulaal px-4 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-gulaal-hover sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gulaal px-4 py-1.5 text-xs font-medium text-paper transition-[transform,colors,background-color] duration-150 hover:bg-gulaal-hover active:scale-95 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
                         >
                           <Play
                             className="h-3.5 w-3.5 shrink-0 fill-current"
@@ -1445,7 +1503,7 @@ export function RadioPlayer({
                           type="button"
                           onClick={handlePause}
                           aria-label={isTuningIn ? "Tuning in (click to pause)" : "Pause"}
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-paper/20 px-4 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-paper/30 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-paper/20 px-4 py-1.5 text-xs font-medium text-paper transition-[transform,colors,background-color] duration-150 hover:bg-paper/30 active:scale-95 sm:gap-2 sm:px-5 sm:py-2 sm:text-sm"
                         >
                           {isTuningIn ? (
                             <Loader2
@@ -1460,7 +1518,7 @@ export function RadioPlayer({
                               aria-hidden="true"
                             />
                           )}
-                          <span>{isTuningIn ? "Tuning in..." : "Pause"}</span>
+                          <span>{isTuningIn ? "Tuning in" : "Pause"}</span>
                         </button>
                       )}
                     </div>
@@ -1470,10 +1528,10 @@ export function RadioPlayer({
                       onClick={handleSkipNext}
                       aria-label="Next song"
                       title="Next song"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper sm:h-8 sm:w-8"
+                      className="group flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-[transform,colors,background-color] duration-150 hover:bg-paper/15 hover:text-paper active:scale-90 sm:h-8 sm:w-8"
                     >
                       <SkipForward
-                        className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4"
+                        className="h-3.5 w-3.5 fill-current transition-transform duration-150 group-active:translate-x-0.5 sm:h-4 sm:w-4"
                         strokeWidth={1.5}
                         aria-hidden="true"
                       />
@@ -1500,7 +1558,7 @@ export function RadioPlayer({
                       type="button"
                       onClick={handleToggleMute}
                       aria-label={isMuted ? "Unmute" : "Mute"}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-colors hover:bg-paper/15 hover:text-paper sm:h-8 sm:w-8"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-paper/85 transition-[transform,colors,background-color] duration-150 hover:bg-paper/15 hover:text-paper active:scale-90 sm:h-8 sm:w-8"
                     >
                       {isMuted || volume === 0 ? (
                         <VolumeX
@@ -1517,26 +1575,28 @@ export function RadioPlayer({
                       )}
                     </button>
 
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={isMuted ? 0 : volume}
-                      onChange={(e) =>
-                        handleVolumeChange(Number(e.target.value))
-                      }
-                      aria-label="Volume"
-                      style={{
-                        background: `linear-gradient(to right, #FAF3E8 ${isMuted ? 0 : volume}%, rgba(250,243,232,0.25) ${isMuted ? 0 : volume}%)`,
-                      }}
-                      className="slider-flat hidden h-1.5 w-20 cursor-pointer rounded-full sm:block"
-                    />
+                    <div className="hidden h-3 w-20 items-center sm:flex">
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={isMuted ? 0 : volume}
+                        onChange={(e) =>
+                          handleVolumeChange(Number(e.target.value))
+                        }
+                        aria-label="Volume"
+                        style={{
+                          background: `linear-gradient(to right, #FAF3E8 ${isMuted ? 0 : volume}%, rgba(250,243,232,0.25) ${isMuted ? 0 : volume}%)`,
+                        }}
+                        className="slider-flat h-1.5 w-full cursor-pointer rounded-full transition-[height] duration-150 hover:h-2 focus-visible:h-2 active:h-2"
+                      />
+                    </div>
                   </div>
                 </div>
 
                 {/* Up next footer */}
                 <div className="flex items-center justify-between gap-2 text-[11px] text-paper/70">
-                  <div className="min-w-0 truncate">
+                  <div key={sync.upNext.youtubeId} className="animate-track-enter min-w-0 truncate">
                     <span className="text-paper/50">Up next: </span>
                     <Link
                       href={`/songs/${sync.upNext.slug}`}
@@ -1559,7 +1619,7 @@ export function RadioPlayer({
                         onClick={() => setQueueOpen((prev) => !prev)}
                         aria-expanded={queueOpen}
                         aria-label="Toggle upcoming queue"
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-paper/20 bg-paper/10 px-2 py-0.5 text-[10px] font-medium text-paper/90 transition-colors hover:bg-paper/20"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-paper/20 bg-paper/10 px-2 py-0.5 text-[10px] font-medium text-paper/90 transition-[transform,colors,background-color] duration-150 hover:bg-paper/20 active:scale-95"
                       >
                         <ListMusic
                           className="h-3 w-3 shrink-0"
@@ -1574,17 +1634,22 @@ export function RadioPlayer({
               </>
             ) : (
               <p className="text-sm text-paper/80">
-                No playable tracks available right now.
+                No playable tracks available right now
               </p>
             )}
           </div>
 
           {/* Expandable Up-Next Queue overlay inside card */}
-          {queueOpen && upcomingTracks.length > 0 ? (
+          {upcomingTracks.length > 0 ? (
             <div
               role="dialog"
               aria-label="Upcoming tracks queue"
-              className="absolute inset-0 z-20 flex flex-col justify-between bg-[rgba(18,10,7,0.92)] p-3.5 text-paper backdrop-blur-md sm:p-5"
+              aria-hidden={!queueOpen}
+              className={`absolute inset-0 z-20 flex flex-col justify-between bg-[rgba(18,10,7,0.92)] p-3.5 text-paper backdrop-blur-md transition-[opacity,transform,visibility] duration-200 ease-out sm:p-5 ${
+                queueOpen
+                  ? "visible translate-y-0 scale-100 opacity-100"
+                  : "pointer-events-none invisible translate-y-2 scale-[0.985] opacity-0"
+              }`}
             >
               <div className="flex items-center justify-between gap-2 border-b border-paper/15 pb-2">
                 <span className="text-xs font-medium text-paper/90">
@@ -1592,9 +1657,10 @@ export function RadioPlayer({
                 </span>
                 <button
                   type="button"
+                  tabIndex={queueOpen ? undefined : -1}
                   onClick={() => setQueueOpen(false)}
                   aria-label="Close queue"
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-paper/75 transition-colors hover:bg-paper/15 hover:text-paper"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-paper/75 transition-[transform,colors,background-color] duration-150 hover:bg-paper/15 hover:text-paper active:scale-90"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 </button>
@@ -1605,8 +1671,9 @@ export function RadioPlayer({
                   <li key={`${stepOffset}-${song.youtubeId}`}>
                     <button
                       type="button"
+                      tabIndex={queueOpen ? undefined : -1}
                       onClick={() => handleJumpToQueueStep(stepOffset)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-paper/10"
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-[transform,colors,background-color] duration-150 hover:bg-paper/10 active:scale-[0.99]"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="w-4 shrink-0 font-mono text-[10px] text-paper/50 tabular-nums">
@@ -1628,6 +1695,7 @@ export function RadioPlayer({
                 <span>Tap any track to play now</span>
                 <Link
                   href="/songs"
+                  tabIndex={queueOpen ? undefined : -1}
                   className="text-paper/80 hover:text-paper hover:underline"
                 >
                   Browse all {playableTracks.length}

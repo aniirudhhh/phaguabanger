@@ -74,6 +74,13 @@ export const metadata: Metadata = {
     description:
       "Everyone who opens it hears the same Holi song at the same second, tuned to Indian Standard Time.",
   },
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/logo.svg", type: "image/svg+xml" },
+    ],
+    shortcut: "/favicon.svg",
+  },
   alternates: {
     canonical: "/",
   },

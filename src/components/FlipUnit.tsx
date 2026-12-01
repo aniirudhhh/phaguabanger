@@ -78,6 +78,7 @@ export function FlipUnit({
               >
                 {prevText}
               </div>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent to-black/35" />
             </div>
 
             {/* Animated bottom flap showing incoming digit unfolding into place */}
@@ -91,6 +92,7 @@ export function FlipUnit({
               >
                 {nextText}
               </div>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-transparent to-black/25" />
             </div>
           </>
         ) : null}

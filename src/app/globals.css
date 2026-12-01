@@ -67,6 +67,15 @@ body {
   outline-offset: 2px;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @keyframes gulaal-burst {
   0% {
     opacity: 0.65;
@@ -75,6 +84,39 @@ body {
   100% {
     opacity: 0;
     transform: scale(1.45);
+  }
+}
+
+@keyframes gulaal-fleck {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--bx, 0px)), calc(-50% + var(--by, 0px))) scale(1.1);
+  }
+}
+
+@keyframes track-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mini-player-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -90,6 +132,18 @@ body {
 
 .animate-gulaal-burst {
   animation: gulaal-burst 550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-gulaal-fleck {
+  animation: gulaal-fleck 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-track-enter {
+  animation: track-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-mini-player-enter {
+  animation: mini-player-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-eq-1 {
@@ -160,6 +214,9 @@ body {
   }
 
   .animate-gulaal-burst,
+  .animate-gulaal-fleck,
+  .animate-track-enter,
+  .animate-mini-player-enter,
   .animate-eq-1,
   .animate-eq-2,
   .animate-eq-3,
