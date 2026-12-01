@@ -117,6 +117,7 @@ export function RadioPlayer({
 }: RadioPlayerProps) {
   const pathname = usePathname();
   const isHome = pathname === "/";
+  const isAllSongs = pathname === "/songs";
   const [clockPair, setClockPair] = useState<{
     current: number;
     prev: number;
@@ -1045,7 +1046,9 @@ export function RadioPlayer({
         isHome
           ? "relative flex h-dvh min-h-[540px] w-full select-none flex-col justify-between overflow-hidden bg-[#140C08]"
           : hasTunedIn
-            ? "animate-mini-player-enter fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[360px] select-none sm:bottom-5 sm:right-5"
+            ? isAllSongs
+              ? "pointer-events-none fixed bottom-0 right-0 -z-10 w-[320px] select-none opacity-0 sm:animate-mini-player-enter sm:pointer-events-auto sm:bottom-5 sm:right-5 sm:z-40 sm:w-[360px] sm:opacity-100"
+              : "animate-mini-player-enter fixed bottom-3 right-3 z-40 w-[calc(100vw-1.5rem)] max-w-[360px] select-none sm:bottom-5 sm:right-5"
             : "pointer-events-none fixed bottom-0 right-0 -z-10 h-0 w-0 overflow-hidden opacity-0"
       }
     >

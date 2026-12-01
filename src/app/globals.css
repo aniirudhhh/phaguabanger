@@ -142,8 +142,12 @@ body {
   animation: track-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.animate-mini-player-enter {
+@utility animate-mini-player-enter {
   animation: mini-player-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 .animate-eq-1 {
